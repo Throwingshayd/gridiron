@@ -1,10 +1,17 @@
+import type { CSSProperties } from 'react'
 import type { Game } from '../types'
+import { teamColor, teamTextColor } from '../data/teamColors'
 import { TeamLogo } from './TeamLogo'
 
 interface GameCardProps {
   game: Game
   spoilerFree: boolean
   onOpen: (game: Game) => void
+}
+
+interface TeamRowStyle extends CSSProperties {
+  '--team-color': string
+  '--team-ink': string
 }
 
 function TeamRow({
@@ -20,8 +27,14 @@ function TeamRow({
   score: number
   hidden: boolean
 }) {
+  const background = teamColor(abbreviation)
+  const style: TeamRowStyle = {
+    '--team-color': background,
+    '--team-ink': teamTextColor(background),
+  }
+
   return (
-    <div className="game-card__team">
+    <div className="game-card__team" style={style}>
       <div className="team-identity">
         <TeamLogo abbreviation={abbreviation} logo={logo} />
         <div>

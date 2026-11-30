@@ -312,7 +312,8 @@ button {
 
 .game-card {
   width: 100%;
-  padding: 17px;
+  padding: 0;
+  overflow: hidden;
   border: 0;
   border-radius: 24px;
   background: var(--surface);
@@ -327,13 +328,17 @@ button {
 
 .game-card__team {
   display: flex;
+  min-height: 76px;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 14px 17px;
+  background: var(--team-color);
+  color: var(--team-ink);
 }
 
 .game-card__team + .game-card__team {
-  margin-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
 }
 
 .team-identity {
@@ -359,10 +364,19 @@ button {
 .team-identity span {
   overflow: hidden;
   margin-top: 1px;
-  color: var(--muted);
+  color: var(--team-ink);
   font-size: 0.74rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.game-card__team .team-logo {
+  width: 46px;
+  height: 46px;
+  padding: 5px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
 .team-score {
@@ -401,9 +415,8 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 14px;
-  padding-top: 13px;
-  border-top: 1px solid var(--line);
+  padding: 12px 17px;
+  background: var(--surface);
 }
 
 .status-pill,
@@ -414,7 +427,7 @@ button {
   padding: 0 10px;
   border-radius: 999px;
   background: var(--surface-muted);
-  color: var(--muted);
+  color: var(--ink);
   font-size: 0.7rem;
   font-weight: 800;
 }
