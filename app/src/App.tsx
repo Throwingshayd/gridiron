@@ -165,9 +165,16 @@ function App() {
   return (
     <div className="app-shell">
       <header className="app-header">
-        <div>
-          <h1>Gridiron</h1>
-          <span>Melbourne</span>
+        <div className="brand">
+          <img
+            src={`${import.meta.env.BASE_URL}app-icon.svg`}
+            alt=""
+            aria-hidden="true"
+          />
+          <div>
+            <h1>Matchbook</h1>
+            <span>Gridiron · Melbourne</span>
+          </div>
         </div>
         <label className="spoiler-toggle">
           <span>Spoiler-free</span>
@@ -275,7 +282,7 @@ function App() {
 
         {!isStandalone() && (
           <section className="install-card">
-            <span>Use Gridiron like an app</span>
+            <span>Install Gridiron Matchbook</span>
             <button
               className="install-button"
               type="button"

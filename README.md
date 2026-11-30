@@ -1,4 +1,4 @@
-# Gridiron
+# Gridiron Matchbook
 
 Spoiler-safe NFL catch-up PWA for Australian fans.
 

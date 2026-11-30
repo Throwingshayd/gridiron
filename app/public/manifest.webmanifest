@@ -1,13 +1,13 @@
 {
-  "name": "Gridiron — Spoiler-safe NFL",
-  "short_name": "Gridiron",
+  "name": "Gridiron Matchbook",
+  "short_name": "Matchbook",
   "description": "Spoiler-safe NFL catch-up for Australian fans.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#f3f4ef",
-  "theme_color": "#244b38",
+  "theme_color": "#c94f35",
   "icons": [
     {
       "src": "icon-192.png",
@@ -20,7 +20,7 @@
       "type": "image/png"
     },
     {
-      "src": "icon-512.png",
+      "src": "icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
