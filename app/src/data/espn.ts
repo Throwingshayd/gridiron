@@ -1,0 +1,230 @@
+import type {
+  Game,
+  GameStatus,
+  GameWithPlays,
+  Play,
+  PlayKind,
+  Team,
+} from '../types'
+
+const API_ROOTS = [
+  'https://site.web.api.espn.com/apis/site/v2/sports/football/nfl',
+  'https://site.api.espn.com/apis/site/v2/sports/football/nfl',
+]
+
+interface UnknownRecord {
+  [key: string]: unknown
+}
+
+function record(value: unknown): UnknownRecord {
+  return value !== null && typeof value === 'object'
+    ? (value as UnknownRecord)
+    : {}
+}
+
+function list(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : []
+}
+
+function text(value: unknown, fallback = ''): string {
+  return typeof value === 'string' ? value : fallback
+}
+
+function number(value: unknown, fallback = 0): number {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : fallback
+}
+
+function normalizeStatus(value: unknown): GameStatus {
+  if (value === 'in') return 'live'
+  if (value === 'post') return 'final'
+  return 'pre'
+}
+
+function normalizeTeam(value: unknown): Team {
+  const competitor = record(value)
+  const team = record(competitor.team)
+  const firstLogo = record(list(team.logos)[0])
+
+  return {
+    id: text(team.id),
+    abbreviation: text(team.abbreviation, 'NFL'),
+    displayName: text(team.displayName, 'NFL Team'),
+    logo: text(team.logo, text(firstLogo.href)),
+  }
+}
+
+function halftimeScore(value: unknown): number | undefined {
+  const quarters = list(record(value).linescores)
+  if (quarters.length < 2) return undefined
+
+  return quarters
+    .slice(0, 2)
+    .reduce<number>(
+      (total, quarter) => total + number(record(quarter).value),
+      0,
+    )
+}
+
+export function normalizeGame(value: unknown): Game {
+  const event = record(value)
+  const competition = record(list(event.competitions)[0])
+  const competitors = list(competition.competitors)
+  const home = competitors.find(
+    (competitor) => record(competitor).homeAway === 'home',
+  )
+  const away = competitors.find(
+    (competitor) => record(competitor).homeAway === 'away',
+  )
+  const status = record(event.status)
+  const statusType = record(status.type)
+
+  return {
+    id: text(event.id),
+    date: text(event.date),
+    status: normalizeStatus(statusType.state),
+    statusText: text(statusType.shortDetail, text(statusType.detail)),
+    venue: text(record(competition.venue).fullName, 'Venue TBC'),
+    home: normalizeTeam(home),
+    away: normalizeTeam(away),
+    homeScore: number(record(home).score),
+    awayScore: number(record(away).score),
+    homeHalftimeScore: halftimeScore(home),
+    awayHalftimeScore: halftimeScore(away),
+  }
+}
+
+function playKind(value: unknown): PlayKind {
+  const name = text(record(value).text).toLowerCase()
+  if (name.includes('pass') || name.includes('sack')) return 'pass'
+  if (name.includes('rush')) return 'run'
+  if (
+    name.includes('kick') ||
+    name.includes('punt') ||
+    name.includes('field goal')
+  ) {
+    return 'kick'
+  }
+  return 'other'
+}
+
+function playerNames(description: string): string[] {
+  return Array.from(
+    new Set(description.match(/\b[A-Z]\.[A-Za-z][A-Za-z'.-]*/g) ?? []),
+  ).slice(0, 4)
+}
+
+function normalizePlay(value: unknown, driveId: string): Play {
+  const play = record(value)
+  const start = record(play.start)
+  const end = record(play.end)
+  const description = text(play.text, 'Play details unavailable')
+  const startToGoal = number(start.yardsToEndzone, 50)
+  const endToGoal = number(end.yardsToEndzone, startToGoal)
+  const yardage = number(play.statYardage, startToGoal - endToGoal)
+
+  return {
+    id: text(play.id),
+    sequence: number(play.sequenceNumber),
+    driveId,
+    period: number(record(play.period).number, 1),
+    clock: text(record(play.clock).displayValue, '—'),
+    downDistance: text(start.shortDownDistanceText, text(record(play.type).text)),
+    possession: text(record(start.team).id),
+    kind: playKind(play.type),
+    from: Math.max(0, Math.min(100, 100 - startToGoal)),
+    to: Math.max(0, Math.min(100, 100 - endToGoal)),
+    text: description,
+    players: playerNames(description),
+    homeScore: number(play.homeScore),
+    awayScore: number(play.awayScore),
+    scoring: Boolean(play.scoringPlay),
+    important:
+      Boolean(play.priority) ||
+      Boolean(play.scoringPlay) ||
+      Math.abs(yardage) >= 20,
+  }
+}
+
+function summaryGame(value: unknown, fallback: Game): Game {
+  const summary = record(value)
+  const header = record(summary.header)
+  const competition = record(list(header.competitions)[0])
+
+  if (Object.keys(competition).length === 0) return fallback
+
+  const normalized = normalizeGame({
+    id: fallback.id,
+    date: fallback.date,
+    status: competition.status ?? header.status,
+    competitions: [competition],
+  })
+
+  return {
+    ...fallback,
+    ...normalized,
+    id: fallback.id,
+    date: normalized.date || fallback.date,
+    venue:
+      normalized.venue === 'Venue TBC' ? fallback.venue : normalized.venue,
+    home: {
+      ...fallback.home,
+      ...normalized.home,
+      logo: normalized.home.logo || fallback.home.logo,
+    },
+    away: {
+      ...fallback.away,
+      ...normalized.away,
+      logo: normalized.away.logo || fallback.away.logo,
+    },
+  }
+}
+
+async function fetchPayload(path: string, signal?: AbortSignal) {
+  let finalError: Error | undefined
+
+  for (const root of API_ROOTS) {
+    try {
+      const response = await fetch(`${root}/${path}`, { signal })
+      if (!response.ok) {
+        throw new Error(`Game feed request failed with ${response.status}`)
+      }
+      return record(await response.json())
+    } catch (error) {
+      if (signal?.aborted) throw error
+      finalError = error instanceof Error ? error : new Error('Feed unavailable')
+    }
+  }
+
+  throw finalError ?? new Error('Game feed unavailable')
+}
+
+export async function fetchGames(signal?: AbortSignal): Promise<Game[]> {
+  const payload = await fetchPayload('scoreboard?limit=100', signal)
+  return list(payload.events).map(normalizeGame)
+}
+
+export async function fetchGame(
+  game: Game,
+  signal?: AbortSignal,
+): Promise<GameWithPlays> {
+  const payload = await fetchPayload(`summary?event=${game.id}`, signal)
+  const drives = record(payload.drives)
+  const previous = list(drives.previous)
+  const current = Object.keys(record(drives.current)).length
+    ? [drives.current]
+    : []
+  const plays = [...previous, ...current]
+    .flatMap((value) => {
+      const drive = record(value)
+      const driveId = text(drive.id)
+      return list(drive.plays).map((play) => normalizePlay(play, driveId))
+    })
+    .filter((play) => play.id)
+    .sort((left, right) => left.sequence - right.sequence)
+
+  return {
+    ...summaryGame(payload, game),
+    plays,
+  }
+}

@@ -1,0 +1,282 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { GameCard } from './components/GameCard'
+import { GameDetail } from './components/GameDetail'
+import { fetchGame, fetchGames } from './data/espn'
+import { fallbackGame, fallbackGames } from './data/fallback'
+import type { Game, GameWithPlays } from './types'
+import './App.css'
+
+type Filter = 'all' | 'live' | 'final'
+type HomeTab = 'scores' | 'catchup' | 'following'
+
+interface NavigatorWithStandalone extends Navigator {
+  standalone?: boolean
+}
+
+const GAMES_CACHE_KEY = 'gridiron-games'
+
+function cachedGames(): Game[] {
+  try {
+    const stored = JSON.parse(localStorage.getItem(GAMES_CACHE_KEY) ?? '[]')
+    return Array.isArray(stored) && stored.length > 0 ? stored : fallbackGames
+  } catch {
+    return fallbackGames
+  }
+}
+
+function cachedGame(game: Game): GameWithPlays | undefined {
+  try {
+    const stored = JSON.parse(
+      localStorage.getItem(`gridiron-game-${game.id}`) ?? 'null',
+    )
+    return stored?.plays?.length ? stored : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function isStandalone() {
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    Boolean((navigator as NavigatorWithStandalone).standalone)
+  )
+}
+
+function App() {
+  const [games, setGames] = useState<Game[]>(cachedGames)
+  const [selectedGame, setSelectedGame] = useState<GameWithPlays | null>(null)
+  const [filter, setFilter] = useState<Filter>('all')
+  const [homeTab, setHomeTab] = useState<HomeTab>('scores')
+  const [query, setQuery] = useState('')
+  const [loadingGame, setLoadingGame] = useState(false)
+  const [installHelp, setInstallHelp] = useState(false)
+  const [source, setSource] = useState<'live' | 'fallback'>('fallback')
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [spoilerFree, setSpoilerFree] = useState(
+    () => localStorage.getItem('gridiron-spoiler-free') !== 'false',
+  )
+
+  const refreshGames = useCallback(async () => {
+    try {
+      const currentGames = await fetchGames()
+      if (currentGames.length > 0) {
+        setGames(currentGames)
+        localStorage.setItem(GAMES_CACHE_KEY, JSON.stringify(currentGames))
+        setSource('live')
+        setLastUpdated(new Date())
+      }
+    } catch {
+      setSource('fallback')
+    }
+  }, [])
+
+  useEffect(() => {
+    const initialRefresh = window.setTimeout(() => void refreshGames(), 0)
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshGames()
+    }, 60_000)
+
+    return () => {
+      window.clearTimeout(initialRefresh)
+      window.clearInterval(timer)
+    }
+  }, [refreshGames])
+
+  useEffect(() => {
+    localStorage.setItem('gridiron-spoiler-free', String(spoilerFree))
+  }, [spoilerFree])
+
+  useEffect(() => {
+    if (!selectedGame || selectedGame.status !== 'live') return
+
+    const timer = window.setInterval(async () => {
+      try {
+        const refreshedGame = await fetchGame(selectedGame)
+        setSelectedGame(refreshedGame)
+        localStorage.setItem(
+          `gridiron-game-${refreshedGame.id}`,
+          JSON.stringify(refreshedGame),
+        )
+      } catch {
+        // Keep the last successful game state when a refresh fails.
+      }
+    }, 30_000)
+
+    return () => window.clearInterval(timer)
+  }, [selectedGame])
+
+  const openGame = async (game: Game) => {
+    setLoadingGame(true)
+    try {
+      const detailedGame =
+        game.id.startsWith('demo-')
+          ? fallbackGame(game)
+          : await fetchGame(game)
+      setSelectedGame(detailedGame)
+      localStorage.setItem(
+        `gridiron-game-${detailedGame.id}`,
+        JSON.stringify(detailedGame),
+      )
+    } catch {
+      setSelectedGame(cachedGame(game) ?? fallbackGame(game))
+    } finally {
+      setLoadingGame(false)
+    }
+  }
+
+  const visibleGames = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase()
+    return games.filter((game) => {
+      const followed = ['BUF', 'KC', 'DET', 'GB'].includes(
+        game.home.abbreviation,
+      ) || ['BUF', 'KC', 'DET', 'GB'].includes(game.away.abbreviation)
+      const tabMatches =
+        homeTab === 'scores' ||
+        (homeTab === 'catchup' && game.status === 'final') ||
+        (homeTab === 'following' && followed)
+      const filterMatches = filter === 'all' || game.status === filter
+      const queryMatches =
+        !normalizedQuery ||
+        `${game.home.displayName} ${game.away.displayName}`
+          .toLowerCase()
+          .includes(normalizedQuery)
+      return tabMatches && filterMatches && queryMatches
+    })
+  }, [filter, games, homeTab, query])
+
+  if (selectedGame) {
+    return (
+      <div className="app-shell">
+        <GameDetail
+          game={selectedGame}
+          spoilerFree={spoilerFree}
+          onClose={() => setSelectedGame(null)}
+        />
+      </div>
+    )
+  }
+
+  return (
+    <div className="app-shell">
+      <header className="app-header">
+        <div>
+          <h1>Gridiron</h1>
+          <span>Melbourne</span>
+        </div>
+        <label className="spoiler-toggle">
+          <span>Spoiler-free</span>
+          <input
+            type="checkbox"
+            checked={spoilerFree}
+            onChange={(event) => setSpoilerFree(event.target.checked)}
+          />
+          <i />
+        </label>
+      </header>
+
+      <main className="home">
+        <section className="home-hero">
+          <div className="eyebrow-row">
+            <span>Monday morning</span>
+            <i className={`source-badge source-badge--${source}`}>
+              {source === 'live' ? 'Game data connected' : 'Offline sample'}
+            </i>
+          </div>
+          <h2>
+            {homeTab === 'catchup'
+              ? 'Catch up, spoiler-free'
+              : homeTab === 'following'
+                ? 'Your teams'
+                : 'NFL scores'}
+          </h2>
+          <p>
+            {homeTab === 'catchup'
+              ? 'Experience completed games without seeing the ending.'
+              : 'Scores when you want them. Story first.'}
+          </p>
+          {!isStandalone() && (
+            <button
+              className="install-button"
+              type="button"
+              onClick={() => setInstallHelp((visible) => !visible)}
+            >
+              Add to Home Screen
+            </button>
+          )}
+          {installHelp && (
+            <div className="install-help">
+              On iPhone, tap Share in Safari, then choose Add to Home Screen.
+            </div>
+          )}
+        </section>
+
+        <div className="segmented-control" aria-label="Game filter">
+          {(['all', 'live', 'final'] as const).map((value) => (
+            <button
+              className={filter === value ? 'selected' : ''}
+              key={value}
+              type="button"
+              onClick={() => setFilter(value)}
+            >
+              {value === 'all' ? 'All' : value === 'live' ? 'Live' : 'Final'}
+            </button>
+          ))}
+        </div>
+
+        <label className="search-field">
+          <span>Search</span>
+          <input
+            type="search"
+            value={query}
+            placeholder="Search teams"
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+
+        {loadingGame && <div className="notice">Loading game…</div>}
+
+        <section className="game-list">
+          {visibleGames.map((game) => (
+            <GameCard
+              key={game.id}
+              game={game}
+              spoilerFree={spoilerFree}
+              onOpen={openGame}
+            />
+          ))}
+        </section>
+
+        <footer className="data-note">
+          {lastUpdated
+            ? `Updated ${new Intl.DateTimeFormat('en-AU', {
+                timeZone: 'Australia/Melbourne',
+                hour: 'numeric',
+                minute: '2-digit',
+              }).format(lastUpdated)} Melbourne time`
+            : 'Waiting for the free game feed'}
+        </footer>
+      </main>
+
+      <nav className="bottom-nav" aria-label="Primary navigation">
+        {(
+          [
+            ['scores', 'Scores'],
+            ['catchup', 'Catch-up'],
+            ['following', 'Following'],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            className={homeTab === value ? 'selected' : ''}
+            key={value}
+            type="button"
+            onClick={() => setHomeTab(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+    </div>
+  )
+}
+
+export default App
