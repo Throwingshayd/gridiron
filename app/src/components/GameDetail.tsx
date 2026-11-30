@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { GameWithPlays, Play } from '../types'
+import type { GameWithPlays } from '../types'
 import { hasPlayMovement } from './field'
 import { FootballField } from './FootballField'
 import { TeamLogo } from './TeamLogo'
@@ -16,43 +16,6 @@ interface GameDetailProps {
 function quarterLabel(period: number) {
   if (period <= 4) return `Q${period}`
   return `OT${period - 4}`
-}
-
-function Momentum({ plays }: { plays: Play[] }) {
-  const chartPlays = plays.filter((play) => play.kind !== 'kick')
-  const maximum = Math.max(
-    1,
-    ...chartPlays.map((play) => Math.abs(play.to - play.from)),
-  )
-
-  if (chartPlays.length === 0) return null
-
-  return (
-    <section className="momentum">
-      <header>
-        <strong>Drive momentum</strong>
-        <span>yards per play</span>
-      </header>
-      <div className="momentum__chart">
-        <i className="momentum__axis" />
-        {chartPlays.map((play) => {
-          const gain = play.to - play.from
-          const height = Math.max(6, (Math.abs(gain) / maximum) * 44)
-          return (
-            <span className="momentum__slot" key={play.id}>
-              <i
-                className={gain >= 0 ? 'gain' : 'loss'}
-                style={{
-                  height,
-                  bottom: gain >= 0 ? '50%' : `calc(50% - ${height}px)`,
-                }}
-              />
-            </span>
-          )
-        })}
-      </div>
-    </section>
-  )
 }
 
 export function GameDetail({
@@ -114,13 +77,6 @@ export function GameDetail({
     : (game.plays
         .slice(0, currentIndex)
         .findLast((candidate) => hasPlayMovement(candidate)) ?? currentPlay)
-  const drive = game.plays.filter(
-    (play, index) =>
-      play.driveId === fieldPlay.driveId &&
-      play.possession === fieldPlay.possession &&
-      hasPlayMovement(play) &&
-      index <= currentIndex,
-  )
 
   const selectStage = (index: number) => {
     setRevealIndex(index)
@@ -243,7 +199,6 @@ export function GameDetail({
         <section className="field-view">
           <FootballField
             play={fieldPlay}
-            drive={drive}
             home={game.home}
             away={game.away}
             showMovement={currentHasMovement}
@@ -279,7 +234,6 @@ export function GameDetail({
               Next
             </button>
           </nav>
-          <Momentum plays={drive} />
         </section>
       )}
 

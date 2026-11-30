@@ -126,8 +126,7 @@ button {
 }
 
 .eyebrow-row,
-.play-bubble header,
-.momentum header {
+.play-bubble header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -573,27 +572,23 @@ button:disabled {
 }
 
 .field-context {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.75fr);
-  gap: 7px;
-}
-
-.field-context > div {
   display: flex;
   min-width: 0;
-  min-height: 48px;
+  min-height: 52px;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  overflow: hidden;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
   border: 1px solid color-mix(in srgb, var(--ink) 7%, transparent);
-  border-radius: 15px;
+  border-radius: 17px;
   background: var(--surface);
 }
 
-.field-context span,
-.field-context__direction {
+.field-context__team {
+  display: flex;
   min-width: 0;
+  align-items: center;
+  gap: 9px;
 }
 
 .field-context small,
@@ -622,34 +617,24 @@ button:disabled {
   height: 34px;
 }
 
-.field-context__direction {
-  flex-direction: column;
-  align-items: flex-start !important;
-  justify-content: center;
-  color: white;
-  background: #24352b !important;
+.field-context__summary {
+  flex: 0 0 auto;
+  text-align: right;
 }
 
-.field-context__direction small {
-  color: rgba(255, 255, 255, 0.65);
+.field-context__summary span {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
 }
 
-.field-context__direction i {
-  display: inline-block;
-  margin-right: 3px;
-  color: var(--gold);
+.field-context__summary i {
+  margin-right: 4px;
+  color: var(--green);
   font-size: 1rem;
   font-style: normal;
-}
-
-.field-context__direction strong {
-  white-space: normal;
-}
-
-.field-context__stat {
-  flex-direction: column;
-  align-items: flex-start !important;
-  justify-content: center;
 }
 
 .field-scroll {
@@ -755,26 +740,10 @@ button:disabled {
   opacity: 1;
 }
 
-.play-marker {
-  fill: #405d49;
+.snap-marker {
+  fill: var(--green);
   stroke: white;
-  stroke-width: 0.35;
-}
-
-.play-marker--active {
-  fill: #ffd85a;
-  stroke: #1b2920;
-}
-
-.play-marker-number {
-  fill: white;
-  font-size: 1.55px;
-  font-weight: 850;
-  pointer-events: none;
-}
-
-.play-marker-number--active {
-  fill: #1b2920;
+  stroke-width: 0.6;
 }
 
 .ball-marker ellipse {
@@ -810,18 +779,6 @@ button:disabled {
   padding: 0 4px;
   color: var(--muted);
   font-size: 0.7rem;
-}
-
-.field-legend__direction {
-  flex-basis: 100%;
-  color: var(--ink);
-}
-
-.field-legend__direction .direction-arrow {
-  width: auto;
-  color: var(--green);
-  font-size: 1rem;
-  font-style: normal;
 }
 
 .field-legend span {
@@ -862,22 +819,7 @@ button:disabled {
   }
 
   .field-context {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .field-context > div {
-    min-height: 44px;
-  }
-
-  .field-context__team,
-  .field-context__direction {
-    grid-column: span 1;
-  }
-
-  .field-context__stat {
-    align-items: center !important;
-    justify-content: center;
-    text-align: center;
+    min-height: 48px;
   }
 }
 
@@ -919,55 +861,6 @@ button:disabled {
   font-size: 0.75rem;
   font-weight: 700;
   text-align: center;
-}
-
-.momentum {
-  display: grid;
-  gap: 8px;
-}
-
-.momentum header span {
-  color: var(--muted);
-  font-size: 0.72rem;
-}
-
-.momentum__chart {
-  position: relative;
-  display: flex;
-  align-items: stretch;
-  height: 72px;
-  gap: 6px;
-  padding: 8px;
-  border-radius: 18px;
-  background: var(--surface-muted);
-}
-
-.momentum__axis {
-  position: absolute;
-  top: 50%;
-  right: 8px;
-  left: 8px;
-  border-top: 1px solid var(--line);
-}
-
-.momentum__slot {
-  position: relative;
-  flex: 1;
-}
-
-.momentum__slot i {
-  position: absolute;
-  right: 18%;
-  left: 18%;
-  border-radius: 999px;
-}
-
-.momentum__slot .gain {
-  background: var(--green);
-}
-
-.momentum__slot .loss {
-  background: var(--red);
 }
 
 .play-list button {

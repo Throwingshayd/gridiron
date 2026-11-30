@@ -5,20 +5,13 @@ import { TeamLogo } from './TeamLogo'
 
 interface FootballFieldProps {
   play: Play
-  drive: Play[]
   home: Team
   away: Team
   showMovement?: boolean
 }
 
-const lanePositions = [26.7, 20, 33, 17, 36, 23, 30, 19]
-
 function fieldX(yard: number) {
   return 10 + Math.max(0, Math.min(100, yard))
-}
-
-function lane(index: number) {
-  return lanePositions[index % lanePositions.length]
 }
 
 function gainLabel(play: Play) {
@@ -45,7 +38,6 @@ function gainLabel(play: Play) {
 
 export function FootballField({
   play,
-  drive,
   home,
   away,
   showMovement = true,
@@ -55,13 +47,14 @@ export function FootballField({
     [home, away].find((team) => team.id === play.possession) ?? away
   const defense = offense.id === home.id ? away : home
   const firstDown = Math.min(100, play.from + (play.distance ?? 10))
-  const visibleDrive = drive.slice(-5)
-  const activePlayIndex = Math.max(
-    0,
-    visibleDrive.findIndex((drivePlay) => drivePlay.id === play.id),
-  )
-  const activeLane = lane(activePlayIndex + 1)
-  const labelLane = activeLane < 27 ? activeLane + 6 : activeLane - 6
+  const activeLane = 26.7
+  const labelLane = 20.7
+  const labelX =
+    play.to > 94
+      ? fieldX(play.to) - 7
+      : play.to < 6
+        ? fieldX(play.to) + 7
+        : fieldX(play.to)
   const movingRight = play.to >= play.from
 
   useEffect(() => {
@@ -92,26 +85,22 @@ export function FootballField({
             size="small"
           />
           <span>
-            <small>Possession</small>
-            <strong>{offense.abbreviation} offense</strong>
+            <small>{offense.abbreviation} possession</small>
+            <strong>
+              Ball at {formatFieldPosition(play.to, offense, defense)}
+            </strong>
           </span>
         </div>
-        <div className="field-context__direction">
-          <small>{showMovement ? 'Play direction' : 'Field state'}</small>
+        <div className="field-context__summary">
+          <span>
+            {showMovement ? gainLabel(play) : 'Clock event · no play'}
+          </span>
           <strong>
             {showMovement && (
               <i aria-hidden="true">{movingRight ? '→' : '←'}</i>
-            )}{' '}
+            )}
             {formatFieldPosition(play.to, offense, defense)}
           </strong>
-        </div>
-        <div className="field-context__stat">
-          <small>Ball now</small>
-          <strong>{formatFieldPosition(play.to, offense, defense)}</strong>
-        </div>
-        <div className="field-context__stat">
-          <small>This play</small>
-          <strong>{showMovement ? gainLabel(play) : 'Clock event · no play'}</strong>
         </div>
       </div>
 
@@ -126,17 +115,6 @@ export function FootballField({
             <filter id="ball-shadow" x="-80%" y="-80%" width="260%" height="260%">
               <feDropShadow dx="0" dy="0.5" floodOpacity="0.45" stdDeviation="0.7" />
             </filter>
-            <marker
-              id="play-arrow"
-              markerHeight="4"
-              markerWidth="4"
-              orient="auto"
-              refX="3.5"
-              refY="2"
-              viewBox="0 0 4 4"
-            >
-              <path className="play-arrow" d="M 0 0 L 4 2 L 0 4 z" />
-            </marker>
             <marker
               id="active-play-arrow"
               markerHeight="4"
@@ -230,61 +208,47 @@ export function FootballField({
               </g>
             ))}
 
-          {Boolean(play.distance) && play.kind !== 'kick' && (
+          {showMovement && Boolean(play.distance) && play.kind !== 'kick' && (
             <line
               className="first-down-line"
               x1={fieldX(firstDown)}
               x2={fieldX(firstDown)}
-              y1="13"
+              y1="15"
               y2="53.333"
             />
           )}
-          <line
-            className="scrimmage-line"
-            x1={fieldX(play.from)}
-            x2={fieldX(play.from)}
-            y1="13"
-            y2="53.333"
-          />
+          {showMovement && (
+            <line
+              className="scrimmage-line"
+              x1={fieldX(play.from)}
+              x2={fieldX(play.from)}
+              y1="15"
+              y2="53.333"
+            />
+          )}
 
-          {visibleDrive.map((drivePlay, index) => {
-            const active = showMovement && drivePlay.id === play.id
-            const playNumber =
-              drive.findIndex((candidate) => candidate.id === drivePlay.id) + 1
-            return (
-              <g key={drivePlay.id}>
-                <line
-                  className={`play-path play-path--${drivePlay.kind}${active ? ' play-path--active' : ''}`}
-                  markerEnd={`url(#${
-                    active
-                      ? drivePlay.kind === 'penalty'
-                        ? 'penalty-play-arrow'
-                        : 'active-play-arrow'
-                      : 'play-arrow'
-                  })`}
-                  x1={fieldX(drivePlay.from)}
-                  x2={fieldX(drivePlay.to)}
-                  y1={lane(index)}
-                  y2={lane(index + 1)}
-                />
-                <circle
-                  className={`play-marker${active ? ' play-marker--active' : ''}`}
-                  cx={fieldX(drivePlay.to)}
-                  cy={lane(index + 1)}
-                  r={active ? 2.2 : 1.6}
-                />
-                <text
-                  className={`play-marker-number${active ? ' play-marker-number--active' : ''}`}
-                  dominantBaseline="central"
-                  textAnchor="middle"
-                  x={fieldX(drivePlay.to)}
-                  y={lane(index + 1)}
-                >
-                  {playNumber}
-                </text>
-              </g>
-            )
-          })}
+          {showMovement && play.from !== play.to && (
+            <line
+              className={`play-path play-path--${play.kind} play-path--active`}
+              markerEnd={`url(#${
+                play.kind === 'penalty'
+                  ? 'penalty-play-arrow'
+                  : 'active-play-arrow'
+              })`}
+              x1={fieldX(play.from)}
+              x2={fieldX(play.to)}
+              y1={activeLane}
+              y2={activeLane}
+            />
+          )}
+          {showMovement && (
+            <circle
+              className="snap-marker"
+              cx={fieldX(play.from)}
+              cy={activeLane}
+              r="1.45"
+            />
+          )}
 
           <g
             className="ball-marker"
@@ -294,7 +258,7 @@ export function FootballField({
             <ellipse rx="2.8" ry="1.85" />
             <path d="M -1.1 0 H 1.1 M -0.55 -0.55 V 0.55 M 0 -0.55 V 0.55 M 0.55 -0.55 V 0.55" />
           </g>
-          <g transform={`translate(${fieldX(play.to)} ${labelLane})`}>
+          <g transform={`translate(${labelX} ${labelLane})`}>
             <rect className="ball-label" x="-6.7" y="-2.6" width="13.4" height="4.3" rx="2.15" />
             <text className="ball-label__text" dominantBaseline="central" textAnchor="middle" y="-0.35">
               BALL
@@ -304,11 +268,6 @@ export function FootballField({
       </div>
 
       <div className="field-legend" aria-label="Field legend">
-        <span className="field-legend__direction">
-          <b>{offense.abbreviation} offense attacks</b>
-          <i className="direction-arrow">→</i>
-          <b>{defense.abbreviation} end zone</b>
-        </span>
         <span>
           <i className="legend-line legend-line--run" /> Run
         </span>
