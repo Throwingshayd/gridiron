@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { GameCard } from './components/GameCard'
 import { GameDetail } from './components/GameDetail'
 import { fetchGame, fetchGames } from './data/espn'
@@ -7,7 +7,7 @@ import type { Game, GameWithPlays } from './types'
 import './App.css'
 
 type Filter = 'all' | 'live' | 'final'
-type HomeTab = 'scores' | 'catchup' | 'following'
+type HomeTab = 'scores' | 'catchup'
 
 interface NavigatorWithStandalone extends Navigator {
   standalone?: boolean
@@ -55,6 +55,7 @@ function App() {
   const [spoilerFree, setSpoilerFree] = useState(
     () => localStorage.getItem('gridiron-spoiler-free') !== 'false',
   )
+  const homeScrollPosition = useRef(0)
 
   const refreshGames = useCallback(async () => {
     try {
@@ -106,6 +107,7 @@ function App() {
   }, [selectedGame])
 
   const openGame = async (game: Game) => {
+    homeScrollPosition.current = window.scrollY
     setLoadingGame(true)
     try {
       const detailedGame =
@@ -127,13 +129,9 @@ function App() {
   const visibleGames = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase()
     return games.filter((game) => {
-      const followed = ['BUF', 'KC', 'DET', 'GB'].includes(
-        game.home.abbreviation,
-      ) || ['BUF', 'KC', 'DET', 'GB'].includes(game.away.abbreviation)
       const tabMatches =
         homeTab === 'scores' ||
-        (homeTab === 'catchup' && game.status === 'final') ||
-        (homeTab === 'following' && followed)
+        (homeTab === 'catchup' && game.status === 'final')
       const filterMatches = filter === 'all' || game.status === filter
       const queryMatches =
         !normalizedQuery ||
@@ -150,7 +148,12 @@ function App() {
         <GameDetail
           game={selectedGame}
           spoilerFree={spoilerFree}
-          onClose={() => setSelectedGame(null)}
+          onClose={() => {
+            setSelectedGame(null)
+            requestAnimationFrame(() => {
+              window.scrollTo({ top: homeScrollPosition.current })
+            })
+          }}
         />
       </div>
     )
@@ -175,60 +178,68 @@ function App() {
       </header>
 
       <main className="home">
-        <section className="home-hero">
-          <div className="eyebrow-row">
-            <span>Monday morning</span>
-            <i className={`source-badge source-badge--${source}`}>
-              {source === 'live' ? 'Game data connected' : 'Offline sample'}
-            </i>
-          </div>
-          <h2>
-            {homeTab === 'catchup'
-              ? 'Catch up, spoiler-free'
-              : homeTab === 'following'
-                ? 'Your teams'
-                : 'NFL scores'}
-          </h2>
-          <p>
-            {homeTab === 'catchup'
-              ? 'Experience completed games without seeing the ending.'
-              : 'Scores when you want them. Story first.'}
-          </p>
-          {!isStandalone() && (
+        <nav className="home-nav" aria-label="Primary navigation">
+          {(
+            [
+              ['scores', 'Scores'],
+              ['catchup', 'Catch-up'],
+            ] as const
+          ).map(([value, label]) => (
             <button
-              className="install-button"
-              type="button"
-              onClick={() => setInstallHelp((visible) => !visible)}
-            >
-              Add to Home Screen
-            </button>
-          )}
-          {installHelp && (
-            <div className="install-help">
-              On iPhone, tap Share in Safari, then choose Add to Home Screen.
-            </div>
-          )}
-        </section>
-
-        <div className="segmented-control" aria-label="Game filter">
-          {(['all', 'live', 'final'] as const).map((value) => (
-            <button
-              className={filter === value ? 'selected' : ''}
+              className={homeTab === value ? 'selected' : ''}
               key={value}
               type="button"
-              onClick={() => setFilter(value)}
+              onClick={() => {
+                setHomeTab(value)
+                setFilter('all')
+                setQuery('')
+              }}
             >
-              {value === 'all' ? 'All' : value === 'live' ? 'Live' : 'Final'}
+              {label}
             </button>
           ))}
-        </div>
+        </nav>
+
+        <section className="home-heading">
+          <div>
+            <span className="home-heading__eyebrow">NFL games</span>
+            <h2>
+              {homeTab === 'catchup'
+                ? 'Catch up'
+                : 'Scores'}
+            </h2>
+            <p>
+              {homeTab === 'catchup'
+                ? 'Finished games, with the result hidden.'
+                : 'Choose a game to begin.'}
+            </p>
+          </div>
+          <i className={`source-badge source-badge--${source}`}>
+            {source === 'live' ? 'Live data' : 'Offline'}
+          </i>
+        </section>
+
+        {homeTab === 'scores' && (
+          <div className="segmented-control" aria-label="Game filter">
+            {(['all', 'live', 'final'] as const).map((value) => (
+              <button
+                className={filter === value ? 'selected' : ''}
+                key={value}
+                type="button"
+                onClick={() => setFilter(value)}
+              >
+                {value === 'all' ? 'All' : value === 'live' ? 'Live' : 'Final'}
+              </button>
+            ))}
+          </div>
+        )}
 
         <label className="search-field">
           <span>Search</span>
           <input
             type="search"
             value={query}
-            placeholder="Search teams"
+            placeholder="Find a team"
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
@@ -244,6 +255,9 @@ function App() {
               onOpen={openGame}
             />
           ))}
+          {visibleGames.length === 0 && (
+            <div className="notice">No games match this view.</div>
+          )}
         </section>
 
         <footer className="data-note">
@@ -255,26 +269,23 @@ function App() {
               }).format(lastUpdated)} Melbourne time`
             : 'Waiting for the free game feed'}
         </footer>
-      </main>
 
-      <nav className="bottom-nav" aria-label="Primary navigation">
-        {(
-          [
-            ['scores', 'Scores'],
-            ['catchup', 'Catch-up'],
-            ['following', 'Following'],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            className={homeTab === value ? 'selected' : ''}
-            key={value}
-            type="button"
-            onClick={() => setHomeTab(value)}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
+        {!isStandalone() && (
+          <section className="install-card">
+            <span>Use Gridiron like an app</span>
+            <button
+              className="install-button"
+              type="button"
+              onClick={() => setInstallHelp((visible) => !visible)}
+            >
+              Install
+            </button>
+            {installHelp && (
+              <p>On iPhone, tap Share in Safari, then Add to Home Screen.</p>
+            )}
+          </section>
+        )}
+      </main>
     </div>
   )
 }
