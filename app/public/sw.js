@@ -1,5 +1,5 @@
 const CACHE_NAME = 'gridiron-v1'
-const APP_SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png']
+const APP_SHELL = ['./', './manifest.webmanifest', './icon-192.png', './icon-512.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)))
@@ -32,10 +32,10 @@ self.addEventListener('fetch', (event) => {
       fetch(event.request)
         .then((response) => {
           const copy = response.clone()
-          void caches.open(CACHE_NAME).then((cache) => cache.put('/', copy))
+          void caches.open(CACHE_NAME).then((cache) => cache.put('./', copy))
           return response
         })
-        .catch(() => caches.match('/')),
+        .catch(() => caches.match('./')),
     )
     return
   }
