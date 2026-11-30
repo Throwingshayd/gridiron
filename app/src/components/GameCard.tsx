@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import type { Game } from '../types'
+import { gameStatusLabel } from '../data/games'
 import { teamColor, teamTextColor } from '../data/teamColors'
 import { TeamLogo } from './TeamLogo'
 
@@ -49,17 +50,7 @@ function TeamRow({
 
 export function GameCard({ game, spoilerFree, onOpen }: GameCardProps) {
   const hidden = spoilerFree && game.status !== 'pre'
-  const statusText =
-    game.status === 'pre'
-      ? new Intl.DateTimeFormat('en-AU', {
-          timeZone: 'Australia/Melbourne',
-          weekday: 'short',
-          hour: 'numeric',
-          minute: '2-digit',
-        }).format(new Date(game.date))
-      : game.status === 'live'
-        ? game.statusText
-        : 'Final'
+  const statusText = gameStatusLabel(game)
 
   return (
     <button className="game-card" type="button" onClick={() => onOpen(game)}>

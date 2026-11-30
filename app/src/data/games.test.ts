@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Game } from '../types'
-import { sortGamesNewestFirst } from './games'
+import { gameStatusLabel, sortGamesNewestFirst } from './games'
 
 function game(id: string, date: string) {
   return { id, date } as Game
@@ -28,5 +28,17 @@ describe('sortGamesNewestFirst', () => {
     sortGamesNewestFirst(games)
 
     expect(games.map((candidate) => candidate.id)).toEqual(['older', 'newer'])
+  })
+})
+
+describe('gameStatusLabel', () => {
+  it('does not present an ESPN placeholder kickoff as a confirmed time', () => {
+    const placeholder = {
+      date: '2027-01-10T05:00:00Z',
+      status: 'pre',
+      statusText: 'TBD',
+    } as Game
+
+    expect(gameStatusLabel(placeholder)).toBe('Time TBC')
   })
 })

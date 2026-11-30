@@ -10,3 +10,15 @@ export function sortGamesNewestFirst(games: Game[]) {
     (left, right) => kickoffTime(right) - kickoffTime(left),
   )
 }
+
+export function gameStatusLabel(game: Game) {
+  if (game.status === 'live') return game.statusText
+  if (game.status === 'final') return 'Final'
+  if (/\bTBD\b/i.test(game.statusText)) return 'Time TBC'
+  return new Intl.DateTimeFormat('en-AU', {
+    timeZone: 'Australia/Melbourne',
+    weekday: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(game.date))
+}

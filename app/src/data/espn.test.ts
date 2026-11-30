@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeGame, normalizePlay } from './espn'
+import { normalizeGame, normalizePlay, normalizeSchedule } from './espn'
 
 describe('normalizeGame', () => {
   it('maps scores, logos, status, and halftime totals', () => {
@@ -136,6 +136,51 @@ describe('normalizePlay', () => {
       kind: 'penalty',
       from: 31,
       to: 68,
+    })
+  })
+})
+
+describe('normalizeSchedule', () => {
+  it('extracts the regular-season week list and selected week', () => {
+    const schedule = normalizeSchedule({
+      season: { year: 2026, type: 2 },
+      week: { number: 12 },
+      leagues: [
+        {
+          calendar: [
+            {
+              value: '2',
+              entries: [
+                {
+                  label: 'Week 12',
+                  detail: 'Nov 25-Dec 1',
+                  value: '12',
+                  startDate: '2026-11-25T08:00Z',
+                  endDate: '2026-12-02T07:59Z',
+                },
+                {
+                  label: 'Week 13',
+                  detail: 'Dec 2-8',
+                  value: '13',
+                  startDate: '2026-12-02T08:00Z',
+                  endDate: '2026-12-09T07:59Z',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      events: [],
+    })
+
+    expect(schedule).toMatchObject({
+      seasonYear: 2026,
+      seasonType: 2,
+      currentWeek: 12,
+      weeks: [
+        { number: 12, label: 'Week 12', detail: 'Nov 25-Dec 1' },
+        { number: 13, label: 'Week 13', detail: 'Dec 2-8' },
+      ],
     })
   })
 })

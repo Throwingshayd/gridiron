@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { GameCard } from './components/GameCard'
 import { GameDetail } from './components/GameDetail'
-import { fetchGame, fetchGames } from './data/espn'
+import { fetchGame, fetchSchedule } from './data/espn'
+import type { SeasonWeek } from './data/espn'
 import { fallbackGame, fallbackGames } from './data/fallback'
 import { sortGamesNewestFirst } from './data/games'
 import type { Game, GameWithPlays } from './types'
@@ -16,12 +17,27 @@ interface NavigatorWithStandalone extends Navigator {
 
 const GAMES_CACHE_KEY = 'gridiron-games'
 
+function weekCacheKey(year: number, seasonType: number, week: number) {
+  return `${GAMES_CACHE_KEY}-${year}-${seasonType}-${week}`
+}
+
 function cachedGames(): Game[] {
   try {
     const stored = JSON.parse(localStorage.getItem(GAMES_CACHE_KEY) ?? '[]')
     return Array.isArray(stored) && stored.length > 0 ? stored : fallbackGames
   } catch {
     return fallbackGames
+  }
+}
+
+function cachedWeekGames(year: number, seasonType: number, week: number) {
+  try {
+    const stored = JSON.parse(
+      localStorage.getItem(weekCacheKey(year, seasonType, week)) ?? '[]',
+    )
+    return Array.isArray(stored) ? (stored as Game[]) : []
+  } catch {
+    return []
   }
 }
 
@@ -50,39 +66,112 @@ function App() {
   const [homeTab, setHomeTab] = useState<HomeTab>('scores')
   const [query, setQuery] = useState('')
   const [loadingGame, setLoadingGame] = useState(false)
+  const [loadingWeek, setLoadingWeek] = useState(false)
   const [installHelp, setInstallHelp] = useState(false)
   const [source, setSource] = useState<'live' | 'fallback'>('fallback')
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [spoilerFree, setSpoilerFree] = useState(
     () => localStorage.getItem('gridiron-spoiler-free') !== 'false',
   )
+  const [seasonYear, setSeasonYear] = useState<number>()
+  const [seasonType, setSeasonType] = useState(2)
+  const [currentWeek, setCurrentWeek] = useState<number>()
+  const [selectedWeek, setSelectedWeek] = useState<number>()
+  const [weeks, setWeeks] = useState<SeasonWeek[]>([])
   const homeScrollPosition = useRef(0)
+  const weekStrip = useRef<HTMLDivElement>(null)
 
-  const refreshGames = useCallback(async () => {
-    try {
-      const currentGames = await fetchGames()
-      if (currentGames.length > 0) {
-        setGames(currentGames)
-        localStorage.setItem(GAMES_CACHE_KEY, JSON.stringify(currentGames))
+  const refreshGames = useCallback(
+    async (signal?: AbortSignal, showLoading = false) => {
+      if (showLoading) setLoadingWeek(true)
+      const requestedWeek = selectedWeek
+      try {
+        const schedule = await fetchSchedule({
+          year: seasonYear,
+          seasonType,
+          week: requestedWeek,
+          signal,
+        })
+        if (signal?.aborted) return
+
+        setGames(schedule.games)
+        setSeasonYear(schedule.seasonYear)
+        setSeasonType(schedule.seasonType)
+        setWeeks(schedule.weeks)
+        const activeWeek = requestedWeek ?? schedule.currentWeek
+        if (requestedWeek === undefined) {
+          setCurrentWeek(schedule.currentWeek)
+          setSelectedWeek(schedule.currentWeek)
+          localStorage.setItem(
+            GAMES_CACHE_KEY,
+            JSON.stringify(schedule.games),
+          )
+        }
+        localStorage.setItem(
+          weekCacheKey(
+            schedule.seasonYear,
+            schedule.seasonType,
+            activeWeek,
+          ),
+          JSON.stringify(schedule.games),
+        )
         setSource('live')
         setLastUpdated(new Date())
+      } catch {
+        if (signal?.aborted) return
+        const cached =
+          seasonYear && requestedWeek
+            ? cachedWeekGames(seasonYear, seasonType, requestedWeek)
+            : cachedGames()
+        if (cached.length > 0) setGames(cached)
+        setSource('fallback')
+      } finally {
+        if (!signal?.aborted) setLoadingWeek(false)
       }
-    } catch {
-      setSource('fallback')
-    }
-  }, [])
+    },
+    [seasonType, seasonYear, selectedWeek],
+  )
 
   useEffect(() => {
-    const initialRefresh = window.setTimeout(() => void refreshGames(), 0)
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void refreshGames()
-    }, 60_000)
+    const controller = new AbortController()
+    const initialRefresh = window.setTimeout(
+      () => void refreshGames(controller.signal, true),
+      0,
+    )
+    const shouldPoll =
+      selectedWeek === undefined || selectedWeek === currentWeek
+    const timer = shouldPoll
+      ? window.setInterval(() => {
+          if (document.visibilityState === 'visible') {
+            void refreshGames(controller.signal)
+          }
+        }, 60_000)
+      : undefined
 
     return () => {
+      controller.abort()
       window.clearTimeout(initialRefresh)
-      window.clearInterval(timer)
+      if (timer) window.clearInterval(timer)
     }
-  }, [refreshGames])
+  }, [currentWeek, refreshGames, selectedWeek])
+
+  useEffect(() => {
+    const strip = weekStrip.current
+    const selected = strip?.querySelector<HTMLElement>(
+      `[data-week="${selectedWeek}"]`,
+    )
+    if (!strip || !selected) return
+    const stripBounds = strip.getBoundingClientRect()
+    const selectedBounds = selected.getBoundingClientRect()
+    strip.scrollTo({
+      left:
+        strip.scrollLeft +
+        selectedBounds.left -
+        stripBounds.left -
+        (strip.clientWidth - selected.clientWidth) / 2,
+      behavior: 'smooth',
+    })
+  }, [selectedWeek, weeks])
 
   useEffect(() => {
     localStorage.setItem('gridiron-spoiler-free', String(spoilerFree))
@@ -125,6 +214,29 @@ function App() {
     } finally {
       setLoadingGame(false)
     }
+  }
+
+  const chooseWeek = (week: number) => {
+    if (week === selectedWeek) return
+    const cached =
+      seasonYear === undefined
+        ? []
+        : cachedWeekGames(seasonYear, seasonType, week)
+    setGames(cached)
+    setSelectedWeek(week)
+    setHomeTab('scores')
+    setFilter('all')
+    setQuery('')
+    setLoadingWeek(true)
+  }
+
+  const selectedWeekIndex = weeks.findIndex(
+    (week) => week.number === selectedWeek,
+  )
+  const selectedWeekOption = weeks[selectedWeekIndex]
+  const moveWeek = (offset: number) => {
+    const target = weeks[selectedWeekIndex + offset]
+    if (target) chooseWeek(target.number)
   }
 
   const visibleGames = useMemo(() => {
@@ -229,6 +341,53 @@ function App() {
           </i>
         </section>
 
+        {weeks.length > 0 && (
+          <section className="week-browser" aria-label="Season week">
+            <div className="week-browser__summary">
+              <span>{seasonYear} regular season</span>
+              <strong>
+                {selectedWeekOption?.label ?? `Week ${selectedWeek}`}
+              </strong>
+              <small>{selectedWeekOption?.detail}</small>
+            </div>
+            <div className="week-picker">
+              <button
+                type="button"
+                aria-label="Previous week"
+                disabled={selectedWeekIndex <= 0}
+                onClick={() => moveWeek(-1)}
+              >
+                ‹
+              </button>
+              <div className="week-strip" ref={weekStrip}>
+                {weeks.map((week) => (
+                  <button
+                    className={selectedWeek === week.number ? 'selected' : ''}
+                    data-week={week.number}
+                    key={week.number}
+                    type="button"
+                    aria-current={
+                      selectedWeek === week.number ? 'true' : undefined
+                    }
+                    onClick={() => chooseWeek(week.number)}
+                  >
+                    Week {week.number}
+                    {currentWeek === week.number && <i>Current</i>}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                aria-label="Next week"
+                disabled={selectedWeekIndex >= weeks.length - 1}
+                onClick={() => moveWeek(1)}
+              >
+                ›
+              </button>
+            </div>
+          </section>
+        )}
+
         {homeTab === 'scores' && (
           <div className="segmented-control" aria-label="Game filter">
             {(['all', 'live', 'final'] as const).map((value) => (
@@ -255,9 +414,14 @@ function App() {
         </label>
 
         {loadingGame && <div className="notice">Loading game…</div>}
+        {loadingWeek && (
+          <div className="notice">
+            Loading Week {selectedWeek ?? 'schedule'}…
+          </div>
+        )}
 
         <section className="game-list">
-          {visibleGames.map((game) => (
+          {!loadingWeek && visibleGames.map((game) => (
             <GameCard
               key={game.id}
               game={game}
@@ -265,20 +429,22 @@ function App() {
               onOpen={openGame}
             />
           ))}
-          {visibleGames.length === 0 && (
+          {!loadingWeek && visibleGames.length === 0 && (
             <div className="notice">No games match this view.</div>
           )}
         </section>
 
-        <footer className="data-note">
-          {lastUpdated
-            ? `Updated ${new Intl.DateTimeFormat('en-AU', {
-                timeZone: 'Australia/Melbourne',
-                hour: 'numeric',
-                minute: '2-digit',
-              }).format(lastUpdated)} Melbourne time`
-            : 'Waiting for the free game feed'}
-        </footer>
+        {!loadingWeek && (
+          <footer className="data-note">
+            {lastUpdated
+              ? `Updated ${new Intl.DateTimeFormat('en-AU', {
+                  timeZone: 'Australia/Melbourne',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                }).format(lastUpdated)} Melbourne time`
+              : 'Waiting for the free game feed'}
+          </footer>
+        )}
 
         {!isStandalone() && (
           <section className="install-card">

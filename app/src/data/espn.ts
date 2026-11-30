@@ -16,6 +16,29 @@ interface UnknownRecord {
   [key: string]: unknown
 }
 
+export interface SeasonWeek {
+  number: number
+  label: string
+  detail: string
+  startDate: string
+  endDate: string
+}
+
+export interface GameSchedule {
+  games: Game[]
+  seasonYear: number
+  seasonType: number
+  currentWeek: number
+  weeks: SeasonWeek[]
+}
+
+interface ScheduleQuery {
+  year?: number
+  seasonType?: number
+  week?: number
+  signal?: AbortSignal
+}
+
 function record(value: unknown): UnknownRecord {
   return value !== null && typeof value === 'object'
     ? (value as UnknownRecord)
@@ -91,6 +114,37 @@ export function normalizeGame(value: unknown): Game {
     awayScore: number(record(away).score),
     homeHalftimeScore: halftimeScore(home),
     awayHalftimeScore: halftimeScore(away),
+  }
+}
+
+export function normalizeSchedule(value: unknown): GameSchedule {
+  const payload = record(value)
+  const season = record(payload.season)
+  const seasonType = number(season.type, 2)
+  const league = record(list(payload.leagues)[0])
+  const calendar = list(league.calendar)
+  const seasonCalendar = record(
+    calendar.find(
+      (entry) => text(record(entry).value) === String(seasonType),
+    ),
+  )
+  const weeks = list(seasonCalendar.entries).map((entry) => {
+    const week = record(entry)
+    return {
+      number: number(week.value),
+      label: text(week.label),
+      detail: text(week.detail),
+      startDate: text(week.startDate),
+      endDate: text(week.endDate),
+    }
+  })
+
+  return {
+    games: list(payload.events).map(normalizeGame),
+    seasonYear: number(season.year),
+    seasonType,
+    currentWeek: number(record(payload.week).number, weeks[0]?.number ?? 1),
+    weeks,
   }
 }
 
@@ -215,9 +269,20 @@ async function fetchPayload(path: string, signal?: AbortSignal) {
   throw finalError ?? new Error('Game feed unavailable')
 }
 
-export async function fetchGames(signal?: AbortSignal): Promise<Game[]> {
-  const payload = await fetchPayload('scoreboard?limit=100', signal)
-  return list(payload.events).map(normalizeGame)
+export async function fetchSchedule({
+  year,
+  seasonType = 2,
+  week,
+  signal,
+}: ScheduleQuery = {}): Promise<GameSchedule> {
+  const query = new URLSearchParams({ limit: '100' })
+  if (year) query.set('dates', String(year))
+  if (week) {
+    query.set('seasontype', String(seasonType))
+    query.set('week', String(week))
+  }
+  const payload = await fetchPayload(`scoreboard?${query}`, signal)
+  return normalizeSchedule(payload)
 }
 
 export async function fetchGame(
