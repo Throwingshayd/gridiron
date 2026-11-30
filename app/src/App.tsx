@@ -3,6 +3,7 @@ import { GameCard } from './components/GameCard'
 import { GameDetail } from './components/GameDetail'
 import { fetchGame, fetchGames } from './data/espn'
 import { fallbackGame, fallbackGames } from './data/fallback'
+import { sortGamesNewestFirst } from './data/games'
 import type { Game, GameWithPlays } from './types'
 import './App.css'
 
@@ -128,18 +129,20 @@ function App() {
 
   const visibleGames = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase()
-    return games.filter((game) => {
-      const tabMatches =
-        homeTab === 'scores' ||
-        (homeTab === 'catchup' && game.status === 'final')
-      const filterMatches = filter === 'all' || game.status === filter
-      const queryMatches =
-        !normalizedQuery ||
-        `${game.home.displayName} ${game.away.displayName}`
-          .toLowerCase()
-          .includes(normalizedQuery)
-      return tabMatches && filterMatches && queryMatches
-    })
+    return sortGamesNewestFirst(
+      games.filter((game) => {
+        const tabMatches =
+          homeTab === 'scores' ||
+          (homeTab === 'catchup' && game.status === 'final')
+        const filterMatches = filter === 'all' || game.status === filter
+        const queryMatches =
+          !normalizedQuery ||
+          `${game.home.displayName} ${game.away.displayName}`
+            .toLowerCase()
+            .includes(normalizedQuery)
+        return tabMatches && filterMatches && queryMatches
+      }),
+    )
   }, [filter, games, homeTab, query])
 
   if (selectedGame) {
