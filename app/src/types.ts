@@ -1,5 +1,5 @@
 export type GameStatus = 'pre' | 'live' | 'final'
-export type PlayKind = 'pass' | 'run' | 'kick' | 'other'
+export type PlayKind = 'pass' | 'run' | 'kick' | 'penalty' | 'other'
 
 export interface Team {
   id: string
@@ -33,6 +33,8 @@ export interface Play {
   kind: PlayKind
   from: number
   to: number
+  distance?: number
+  movement?: boolean
   text: string
   players: string[]
   homeScore: number

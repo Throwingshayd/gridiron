@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { GameWithPlays, Play } from '../types'
+import { hasPlayMovement } from './field'
 import { FootballField } from './FootballField'
 import { TeamLogo } from './TeamLogo'
 
@@ -107,9 +108,18 @@ export function GameDetail({
   const previousIndex = steps[Math.max(0, stepIndex - 1)]
   const nextIndex = steps[Math.min(steps.length - 1, stepIndex + 1)]
   const scorePlay = spoilerFree ? currentPlay : game.plays[finalIndex]
+  const currentHasMovement = hasPlayMovement(currentPlay)
+  const fieldPlay = currentHasMovement
+    ? currentPlay
+    : (game.plays
+        .slice(0, currentIndex)
+        .findLast((candidate) => hasPlayMovement(candidate)) ?? currentPlay)
   const drive = game.plays.filter(
     (play, index) =>
-      play.driveId === currentPlay.driveId && index <= currentIndex,
+      play.driveId === fieldPlay.driveId &&
+      play.possession === fieldPlay.possession &&
+      hasPlayMovement(play) &&
+      index <= currentIndex,
   )
 
   const selectStage = (index: number) => {
@@ -231,7 +241,13 @@ export function GameDetail({
 
       {tab === 'field' && (
         <section className="field-view">
-          <FootballField play={currentPlay} drive={drive} />
+          <FootballField
+            play={fieldPlay}
+            drive={drive}
+            home={game.home}
+            away={game.away}
+            showMovement={currentHasMovement}
+          />
           <article className="play-bubble">
             <header>
               <strong>

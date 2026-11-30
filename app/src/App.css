@@ -569,14 +569,95 @@ button:disabled {
   display: grid;
   min-width: 0;
   max-width: 100%;
-  gap: 9px;
+  gap: 11px;
 }
 
-.field-shell > div:first-child {
+.field-context {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 0.75fr);
+  gap: 7px;
+}
+
+.field-context > div {
+  display: flex;
+  min-width: 0;
+  min-height: 48px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--ink) 7%, transparent);
+  border-radius: 15px;
+  background: var(--surface);
+}
+
+.field-context span,
+.field-context__direction {
+  min-width: 0;
+}
+
+.field-context small,
+.field-context strong {
+  display: block;
+}
+
+.field-context small {
+  margin-bottom: 2px;
+  color: var(--muted);
+  font-size: 0.61rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.field-context strong {
+  overflow: hidden;
+  font-size: 0.76rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.field-context__team .team-logo {
+  width: 34px;
+  height: 34px;
+}
+
+.field-context__direction {
+  flex-direction: column;
+  align-items: flex-start !important;
+  justify-content: center;
+  color: white;
+  background: #24352b !important;
+}
+
+.field-context__direction small {
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.field-context__direction i {
+  display: inline-block;
+  margin-right: 3px;
+  color: var(--gold);
+  font-size: 1rem;
+  font-style: normal;
+}
+
+.field-context__direction strong {
+  white-space: normal;
+}
+
+.field-context__stat {
+  flex-direction: column;
+  align-items: flex-start !important;
+  justify-content: center;
+}
+
+.field-scroll {
   width: 100%;
   max-width: 100%;
   overflow-x: auto;
   border-radius: 22px;
+  box-shadow: 0 12px 30px rgba(27, 41, 32, 0.16);
   overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
 }
@@ -590,7 +671,13 @@ button:disabled {
 
 .end-zone {
   fill: #26352c;
-  opacity: 0.8;
+}
+
+.end-zone-team {
+  fill: rgba(255, 255, 255, 0.8);
+  font-size: 3.2px;
+  font-weight: 850;
+  letter-spacing: 1px;
 }
 
 .field-stripe {
@@ -631,27 +718,89 @@ button:disabled {
 .play-path {
   stroke: white;
   stroke-linecap: round;
-  stroke-width: 0.9;
-  opacity: 0.64;
+  stroke-width: 0.8;
+  opacity: 0.58;
 }
 
 .play-path--pass {
   stroke-dasharray: 2.2 1.5;
 }
 
+.play-path--penalty {
+  stroke-dasharray: 0.35 1.15;
+}
+
 .play-path--active {
-  stroke-width: 1.55;
+  stroke: #ffd85a;
+  stroke-width: 1.7;
+  opacity: 1;
+}
+
+.play-path--penalty.play-path--active {
+  stroke: #ff9a62;
+}
+
+.play-arrow {
+  fill: white;
+  opacity: 0.78;
+}
+
+.play-arrow--active {
+  fill: #ffd85a;
+  opacity: 1;
+}
+
+.play-arrow--penalty {
+  fill: #ff9a62;
   opacity: 1;
 }
 
 .play-marker {
-  fill: var(--green);
+  fill: #405d49;
   stroke: white;
-  stroke-width: 0.5;
+  stroke-width: 0.35;
 }
 
 .play-marker--active {
+  fill: #ffd85a;
+  stroke: #1b2920;
+}
+
+.play-marker-number {
+  fill: white;
+  font-size: 1.55px;
+  font-weight: 850;
+  pointer-events: none;
+}
+
+.play-marker-number--active {
   fill: #1b2920;
+}
+
+.ball-marker ellipse {
+  fill: #7a3f20;
+  stroke: white;
+  stroke-width: 0.42;
+}
+
+.ball-marker path {
+  fill: none;
+  stroke: white;
+  stroke-linecap: round;
+  stroke-width: 0.25;
+}
+
+.ball-label {
+  fill: #172019;
+  stroke: rgba(255, 255, 255, 0.65);
+  stroke-width: 0.2;
+}
+
+.ball-label__text {
+  fill: white;
+  font-size: 1.8px;
+  font-weight: 900;
+  letter-spacing: 0.35px;
 }
 
 .field-legend {
@@ -661,6 +810,18 @@ button:disabled {
   padding: 0 4px;
   color: var(--muted);
   font-size: 0.7rem;
+}
+
+.field-legend__direction {
+  flex-basis: 100%;
+  color: var(--ink);
+}
+
+.field-legend__direction .direction-arrow {
+  width: auto;
+  color: var(--green);
+  font-size: 1rem;
+  font-style: normal;
 }
 
 .field-legend span {
@@ -679,6 +840,11 @@ button:disabled {
   border-top-style: dashed;
 }
 
+.legend-line--penalty {
+  border-color: #db6f38;
+  border-top-style: dotted;
+}
+
 .legend-line--scrimmage {
   border-color: #1b2920;
 }
@@ -686,6 +852,33 @@ button:disabled {
 .legend-line--first {
   border-color: #d7a800;
   border-top-style: dashed;
+}
+
+@media (max-width: 620px) {
+  .scoreboard {
+    background: var(--surface);
+    box-shadow: 0 8px 24px rgba(27, 41, 32, 0.18);
+    backdrop-filter: none;
+  }
+
+  .field-context {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .field-context > div {
+    min-height: 44px;
+  }
+
+  .field-context__team,
+  .field-context__direction {
+    grid-column: span 1;
+  }
+
+  .field-context__stat {
+    align-items: center !important;
+    justify-content: center;
+    text-align: center;
+  }
 }
 
 .play-bubble {

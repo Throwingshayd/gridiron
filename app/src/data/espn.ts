@@ -96,6 +96,7 @@ export function normalizeGame(value: unknown): Game {
 
 function playKind(value: unknown): PlayKind {
   const name = text(record(value).text).toLowerCase()
+  if (name.includes('penalty')) return 'penalty'
   if (name.includes('pass') || name.includes('sack')) return 'pass'
   if (name.includes('rush')) return 'run'
   if (
@@ -114,13 +115,20 @@ function playerNames(description: string): string[] {
   ).slice(0, 4)
 }
 
-function normalizePlay(value: unknown, driveId: string): Play {
+export function normalizePlay(value: unknown, driveId: string): Play {
   const play = record(value)
   const start = record(play.start)
   const end = record(play.end)
+  const typeName = text(record(play.type).text).toLowerCase()
   const description = text(play.text, 'Play details unavailable')
   const startToGoal = number(start.yardsToEndzone, 50)
   const endToGoal = number(end.yardsToEndzone, startToGoal)
+  const startTeamId = text(record(start.team).id)
+  const endTeamId = text(record(end.team).id, startTeamId)
+  const possession = endTeamId || startTeamId
+  const from =
+    possession === startTeamId ? 100 - startToGoal : startToGoal
+  const to = possession === endTeamId ? 100 - endToGoal : endToGoal
   const yardage = number(play.statYardage, startToGoal - endToGoal)
 
   return {
@@ -130,10 +138,18 @@ function normalizePlay(value: unknown, driveId: string): Play {
     period: number(record(play.period).number, 1),
     clock: text(record(play.clock).displayValue, '—'),
     downDistance: text(start.shortDownDistanceText, text(record(play.type).text)),
-    possession: text(record(start.team).id),
+    possession,
     kind: playKind(play.type),
-    from: Math.max(0, Math.min(100, 100 - startToGoal)),
-    to: Math.max(0, Math.min(100, 100 - endToGoal)),
+    from: Math.max(0, Math.min(100, from)),
+    to: Math.max(0, Math.min(100, to)),
+    distance: number(start.distance, 10),
+    movement: !(
+      typeName.includes('timeout') ||
+      typeName.includes('warning') ||
+      typeName.includes('end period') ||
+      typeName.includes('end of half') ||
+      typeName.includes('end of game')
+    ),
     text: description,
     players: playerNames(description),
     homeScore: number(play.homeScore),
