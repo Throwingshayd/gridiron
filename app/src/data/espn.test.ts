@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeGame, normalizePlay, normalizeSchedule } from './espn'
+import {
+  normalizeGame,
+  normalizePlay,
+  normalizePlayerLeaders,
+  normalizeSchedule,
+} from './espn'
 
 describe('normalizeGame', () => {
   it('maps scores, logos, status, and halftime totals', () => {
@@ -138,6 +143,51 @@ describe('normalizePlay', () => {
       to: 68,
     })
   })
+
+  it('separates punt flight from the receiving team return', () => {
+    const play = normalizePlay(
+      {
+        id: 'punt-1',
+        type: { text: 'Punt' },
+        text: 'E.Evans punts 54 yards to GB 12. S.Moore to GB 23 for 11 yards.',
+        start: {
+          distance: 11,
+          possessionText: 'LAR 34',
+          yardsToEndzone: 34,
+          team: { id: '14' },
+        },
+        end: {
+          possessionText: 'GB 23',
+          yardsToEndzone: 77,
+          team: { id: '9' },
+        },
+      },
+      'drive-3',
+      [
+        {
+          id: '14',
+          abbreviation: 'LAR',
+          displayName: 'Los Angeles Rams',
+          logo: '',
+        },
+        {
+          id: '9',
+          abbreviation: 'GB',
+          displayName: 'Green Bay Packers',
+          logo: '',
+        },
+      ],
+    )
+
+    expect(play).toMatchObject({
+      possession: '9',
+      from: 66,
+      to: 23,
+      flightFrom: 66,
+      flightTo: 12,
+      important: true,
+    })
+  })
 })
 
 describe('normalizeSchedule', () => {
@@ -182,5 +232,61 @@ describe('normalizeSchedule', () => {
         { number: 13, label: 'Week 13', detail: 'Dec 2-8' },
       ],
     })
+  })
+})
+
+describe('normalizePlayerLeaders', () => {
+  it('selects each team leader by yards and retains the stat line', () => {
+    const leaders = normalizePlayerLeaders({
+      boxscore: {
+        players: [
+          {
+            team: { id: '9' },
+            statistics: [
+              {
+                name: 'receiving',
+                labels: ['REC', 'YDS', 'TD', 'TGTS'],
+                athletes: [
+                  {
+                    athlete: {
+                      id: '1',
+                      displayName: 'First Receiver',
+                      jersey: '11',
+                    },
+                    stats: ['5', '48', '0', '6'],
+                  },
+                  {
+                    athlete: {
+                      id: '2',
+                      displayName: 'Top Receiver',
+                      jersey: '9',
+                      headshot: { href: 'https://example.com/player.png' },
+                    },
+                    stats: ['4', '82', '1', '5'],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    })
+
+    expect(leaders).toEqual([
+      {
+        category: 'receiving',
+        teamId: '9',
+        playerId: '2',
+        name: 'Top Receiver',
+        headshot: 'https://example.com/player.png',
+        jersey: '9',
+        stats: [
+          { label: 'REC', value: '4' },
+          { label: 'YDS', value: '82' },
+          { label: 'TD', value: '1' },
+          { label: 'TGTS', value: '5' },
+        ],
+      },
+    ])
   })
 })

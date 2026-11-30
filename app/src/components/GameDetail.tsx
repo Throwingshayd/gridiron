@@ -2,10 +2,18 @@ import { useMemo, useState } from 'react'
 import type { GameWithPlays } from '../types'
 import { hasPlayMovement } from './field'
 import { FootballField } from './FootballField'
+import { GameStats } from './GameStats'
 import { TeamLogo } from './TeamLogo'
 
-type DetailTab = 'story' | 'field' | 'plays'
+type DetailTab = 'story' | 'field' | 'plays' | 'stats'
 type Pace = 'key' | 'every'
+
+const DETAIL_TABS: { value: DetailTab; label: string }[] = [
+  { value: 'story', label: 'Story' },
+  { value: 'field', label: 'Field' },
+  { value: 'plays', label: 'Plays' },
+  { value: 'stats', label: 'Stats' },
+]
 
 interface GameDetailProps {
   game: GameWithPlays
@@ -77,10 +85,34 @@ export function GameDetail({
     : (game.plays
         .slice(0, currentIndex)
         .findLast((candidate) => hasPlayMovement(candidate)) ?? currentPlay)
+  const atLatest = currentIndex === finalIndex
+  const nextStageIndex =
+    currentIndex < halftimeIndex
+      ? halftimeIndex
+      : atLatest
+        ? 0
+        : finalIndex
+  const progressLabel =
+    currentIndex === 0
+      ? 'Kickoff'
+      : currentIndex <= halftimeIndex
+        ? 'First half'
+        : atLatest
+          ? game.status === 'final'
+            ? 'Final'
+            : 'Latest'
+          : 'Second half'
+  const nextStageLabel =
+    currentIndex < halftimeIndex
+      ? 'Jump to halftime'
+      : atLatest
+        ? 'Start over'
+        : game.status === 'final'
+          ? 'Reveal final'
+          : 'Go to latest'
 
   const selectStage = (index: number) => {
     setRevealIndex(index)
-    setTab('field')
   }
 
   return (
@@ -121,43 +153,25 @@ export function GameDetail({
         </div>
       </section>
 
-      <div className="segmented-control" aria-label="Reveal stage">
-        <button
-          className={currentIndex < halftimeIndex ? 'selected' : ''}
-          type="button"
-          onClick={() => selectStage(0)}
-        >
-          Kickoff
-        </button>
-        <button
-          className={currentIndex === halftimeIndex ? 'selected' : ''}
-          type="button"
-          onClick={() => selectStage(halftimeIndex)}
-        >
-          Halftime
-        </button>
-        <button
-          className={currentIndex === finalIndex ? 'selected' : ''}
-          type="button"
-          onClick={() => selectStage(finalIndex)}
-        >
-          {game.status === 'final' ? 'Reveal final' : 'Latest'}
+      <div className="reveal-control">
+        <span>
+          <small>Game progress</small>
+          <strong>{progressLabel}</strong>
+        </span>
+        <button type="button" onClick={() => selectStage(nextStageIndex)}>
+          {nextStageLabel}
         </button>
       </div>
 
-      <div className="segmented-control" aria-label="Game view">
-        {(['story', 'field', 'plays'] as const).map((value) => (
+      <div className="segmented-control game-tabs" aria-label="Game view">
+        {DETAIL_TABS.map(({ value, label }) => (
           <button
             className={tab === value ? 'selected' : ''}
             key={value}
             type="button"
             onClick={() => setTab(value)}
           >
-            {value === 'story'
-              ? 'Story'
-              : value === 'field'
-                ? 'Field'
-                : 'Plays'}
+            {label}
           </button>
         ))}
       </div>
@@ -188,7 +202,10 @@ export function GameDetail({
           <button
             className="primary-button"
             type="button"
-            onClick={() => selectStage(0)}
+            onClick={() => {
+              selectStage(0)
+              setTab('field')
+            }}
           >
             Begin from kickoff
           </button>
@@ -265,6 +282,19 @@ export function GameDetail({
               </button>
             ))}
         </section>
+      )}
+
+      {tab === 'stats' && (
+        <GameStats
+          game={game}
+          locked={
+            spoilerFree && game.status === 'final' && currentIndex < finalIndex
+          }
+          onReveal={() => {
+            setRevealIndex(finalIndex)
+            setTab('stats')
+          }}
+        />
       )}
     </main>
   )

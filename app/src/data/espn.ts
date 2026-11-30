@@ -2,8 +2,10 @@ import type {
   Game,
   GameStatus,
   GameWithPlays,
+  LeaderCategory,
   Play,
   PlayKind,
+  PlayerLeader,
   Team,
 } from '../types'
 
@@ -169,7 +171,25 @@ function playerNames(description: string): string[] {
   ).slice(0, 4)
 }
 
-export function normalizePlay(value: unknown, driveId: string): Play {
+function normalizedAbbreviation(value: string) {
+  if (value === 'LA') return 'LAR'
+  if (value === 'JAC') return 'JAX'
+  return value
+}
+
+function fieldPosition(value: string, possessionTeam?: Team) {
+  const match = value.match(/\b([A-Z]{2,3})\s+(\d{1,2})\b/)
+  if (!match || !possessionTeam) return undefined
+  const locationTeam = normalizedAbbreviation(match[1])
+  const yard = number(match[2])
+  return locationTeam === possessionTeam.abbreviation ? yard : 100 - yard
+}
+
+export function normalizePlay(
+  value: unknown,
+  driveId: string,
+  teams: Team[] = [],
+): Play {
   const play = record(value)
   const start = record(play.start)
   const end = record(play.end)
@@ -180,10 +200,35 @@ export function normalizePlay(value: unknown, driveId: string): Play {
   const startTeamId = text(record(start.team).id)
   const endTeamId = text(record(end.team).id, startTeamId)
   const possession = endTeamId || startTeamId
-  const from =
+  const possessionTeam = teams.find((team) => team.id === possession)
+  const calculatedFrom =
     possession === startTeamId ? 100 - startToGoal : startToGoal
-  const to = possession === endTeamId ? 100 - endToGoal : endToGoal
+  const calculatedTo =
+    possession === endTeamId ? 100 - endToGoal : endToGoal
+  const from =
+    fieldPosition(
+      text(start.possessionText, text(start.downDistanceText)),
+      possessionTeam,
+    ) ?? calculatedFrom
+  const to =
+    fieldPosition(
+      text(end.possessionText, text(end.downDistanceText)),
+      possessionTeam,
+    ) ?? calculatedTo
   const yardage = number(play.statYardage, startToGoal - endToGoal)
+  const isPunt = typeName.includes('punt')
+  const isFieldGoal = typeName.includes('field goal')
+  const puntLanding = description.match(
+    /punts\s+\d+\s+yards\s+to\s+(?:the\s+)?([A-Z]{2,3})\s+(\d{1,2})/i,
+  )
+  const flightTo = puntLanding
+    ? fieldPosition(
+        `${puntLanding[1].toUpperCase()} ${puntLanding[2]}`,
+        possessionTeam,
+      )
+    : isPunt && description.toLowerCase().includes('touchback')
+      ? 0
+      : undefined
 
   return {
     id: text(play.id),
@@ -196,6 +241,11 @@ export function normalizePlay(value: unknown, driveId: string): Play {
     kind: playKind(play.type),
     from: Math.max(0, Math.min(100, from)),
     to: Math.max(0, Math.min(100, to)),
+    flightFrom: isPunt ? Math.max(0, Math.min(100, from)) : undefined,
+    flightTo:
+      flightTo === undefined
+        ? undefined
+        : Math.max(0, Math.min(100, flightTo)),
     distance: number(start.distance, 10),
     movement: !(
       typeName.includes('timeout') ||
@@ -212,8 +262,67 @@ export function normalizePlay(value: unknown, driveId: string): Play {
     important:
       Boolean(play.priority) ||
       Boolean(play.scoringPlay) ||
+      isPunt ||
+      isFieldGoal ||
       Math.abs(yardage) >= 20,
   }
+}
+
+const LEADER_CATEGORIES: LeaderCategory[] = [
+  'passing',
+  'rushing',
+  'receiving',
+]
+
+export function normalizePlayerLeaders(value: unknown): PlayerLeader[] {
+  const boxscore = record(record(value).boxscore)
+
+  return list(boxscore.players).flatMap((teamValue) => {
+    const teamBoxscore = record(teamValue)
+    const teamId = text(record(teamBoxscore.team).id)
+
+    return LEADER_CATEGORIES.flatMap((category) => {
+      const categoryStats = record(
+        list(teamBoxscore.statistics).find(
+          (statistic) => text(record(statistic).name) === category,
+        ),
+      )
+      const labels = list(categoryStats.labels).map((label) => text(label))
+      const yardsIndex = labels.indexOf('YDS')
+      const athletes = list(categoryStats.athletes)
+      const leader = athletes.reduce<UnknownRecord | undefined>(
+        (best, athleteValue) => {
+          const athlete = record(athleteValue)
+          if (!best) return athlete
+          const yards = number(list(athlete.stats)[yardsIndex])
+          const bestYards = number(list(best.stats)[yardsIndex])
+          return yards > bestYards ? athlete : best
+        },
+        undefined,
+      )
+
+      if (!leader) return []
+      const athlete = record(leader.athlete)
+      const playerId = text(athlete.id)
+      if (!playerId) return []
+      const values = list(leader.stats)
+
+      return [
+        {
+          category,
+          teamId,
+          playerId,
+          name: text(athlete.displayName, 'Player unavailable'),
+          headshot: text(record(athlete.headshot).href),
+          jersey: text(athlete.jersey),
+          stats: labels.map((label, index) => ({
+            label,
+            value: text(values[index], '—'),
+          })),
+        },
+      ]
+    })
+  })
 }
 
 function summaryGame(value: unknown, fallback: Game): Game {
@@ -299,7 +408,9 @@ export async function fetchGame(
     .flatMap((value) => {
       const drive = record(value)
       const driveId = text(drive.id)
-      return list(drive.plays).map((play) => normalizePlay(play, driveId))
+      return list(drive.plays).map((play) =>
+        normalizePlay(play, driveId, [game.home, game.away]),
+      )
     })
     .filter((play) => play.id)
     .sort((left, right) => left.sequence - right.sequence)
@@ -307,5 +418,6 @@ export async function fetchGame(
   return {
     ...summaryGame(payload, game),
     plays,
+    leaders: normalizePlayerLeaders(payload),
   }
 }

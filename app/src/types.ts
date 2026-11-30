@@ -1,5 +1,6 @@
 export type GameStatus = 'pre' | 'live' | 'final'
 export type PlayKind = 'pass' | 'run' | 'kick' | 'penalty' | 'other'
+export type LeaderCategory = 'passing' | 'rushing' | 'receiving'
 
 export interface Team {
   id: string
@@ -33,6 +34,8 @@ export interface Play {
   kind: PlayKind
   from: number
   to: number
+  flightFrom?: number
+  flightTo?: number
   distance?: number
   movement?: boolean
   text: string
@@ -43,6 +46,22 @@ export interface Play {
   important: boolean
 }
 
+export interface PlayerStat {
+  label: string
+  value: string
+}
+
+export interface PlayerLeader {
+  category: LeaderCategory
+  teamId: string
+  playerId: string
+  name: string
+  headshot: string
+  jersey: string
+  stats: PlayerStat[]
+}
+
 export interface GameWithPlays extends Game {
   plays: Play[]
+  leaders?: PlayerLeader[]
 }

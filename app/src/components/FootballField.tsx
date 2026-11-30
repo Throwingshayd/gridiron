@@ -56,12 +56,30 @@ export function FootballField({
         ? fieldX(play.to) + 7
         : fieldX(play.to)
   const movingRight = play.to >= play.from
+  const isPunt =
+    play.kind === 'kick' && play.text.toLowerCase().includes('punt')
+  const isArcKick =
+    play.kind === 'kick' &&
+    (isPunt ||
+      play.text.toLowerCase().includes('field goal'))
+  const flightFrom = play.flightFrom ?? play.from
+  const flightTo = play.flightTo ?? play.to
+  const startX = fieldX(isArcKick ? flightFrom : play.from)
+  const endX = fieldX(isArcKick ? flightTo : play.to)
+  const arcHeight = Math.min(20, 8 + Math.abs(endX - startX) * 0.18)
+  const pathMarker =
+    play.kind === 'penalty' ? 'penalty-play-arrow' : 'active-play-arrow'
+  const focusYard = isArcKick
+    ? (Math.min(flightFrom, flightTo, play.to) +
+        Math.max(flightFrom, flightTo, play.to)) /
+      2
+    : play.to
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       const element = scroller.current
       if (!element) return
-      const ballCenter = (fieldX(play.to) / 120) * element.scrollWidth
+      const ballCenter = (fieldX(focusYard) / 120) * element.scrollWidth
       const target = Math.max(
         0,
         Math.min(
@@ -73,7 +91,7 @@ export function FootballField({
     })
 
     return () => cancelAnimationFrame(frame)
-  }, [play.id, play.to])
+  }, [focusYard, play.id])
 
   return (
     <div className="field-shell">
@@ -227,16 +245,32 @@ export function FootballField({
             />
           )}
 
-          {showMovement && play.from !== play.to && (
+          {showMovement && play.from !== play.to && isArcKick && (
+            <path
+              className={`play-path play-path--${play.kind} play-path--active play-path--arc`}
+              markerEnd={`url(#${pathMarker})`}
+              d={`M ${startX} ${activeLane} Q ${(startX + endX) / 2} ${activeLane - arcHeight} ${endX} ${activeLane}`}
+            />
+          )}
+          {showMovement &&
+            isPunt &&
+            play.flightTo !== undefined &&
+            play.flightTo !== play.to && (
+              <line
+                className="play-path play-path--active play-path--return"
+                markerEnd="url(#active-play-arrow)"
+                x1={fieldX(play.flightTo)}
+                x2={fieldX(play.to)}
+                y1={activeLane}
+                y2={activeLane}
+              />
+            )}
+          {showMovement && play.from !== play.to && !isArcKick && (
             <line
               className={`play-path play-path--${play.kind} play-path--active`}
-              markerEnd={`url(#${
-                play.kind === 'penalty'
-                  ? 'penalty-play-arrow'
-                  : 'active-play-arrow'
-              })`}
-              x1={fieldX(play.from)}
-              x2={fieldX(play.to)}
+              markerEnd={`url(#${pathMarker})`}
+              x1={startX}
+              x2={endX}
               y1={activeLane}
               y2={activeLane}
             />
