@@ -83,12 +83,18 @@ function halftimeScore(value: unknown): number | undefined {
   const quarters = list(record(value).linescores)
   if (quarters.length < 2) return undefined
 
-  return quarters
-    .slice(0, 2)
-    .reduce<number>(
-      (total, quarter) => total + number(record(quarter).value),
-      0,
-    )
+  let total = 0
+  for (const quarter of quarters.slice(0, 2)) {
+    const lineScore = record(quarter)
+    const rawValue = lineScore.value ?? lineScore.displayValue
+    if (rawValue === null || rawValue === undefined || rawValue === '') {
+      return undefined
+    }
+    const parsed = Number(rawValue)
+    if (!Number.isFinite(parsed)) return undefined
+    total += parsed
+  }
+  return total
 }
 
 export function normalizeGame(value: unknown): Game {
@@ -325,7 +331,7 @@ export function normalizePlayerLeaders(value: unknown): PlayerLeader[] {
   })
 }
 
-function summaryGame(value: unknown, fallback: Game): Game {
+export function summaryGame(value: unknown, fallback: Game): Game {
   const summary = record(value)
   const header = record(summary.header)
   const competition = record(list(header.competitions)[0])
@@ -344,6 +350,10 @@ function summaryGame(value: unknown, fallback: Game): Game {
     ...normalized,
     id: fallback.id,
     date: normalized.date || fallback.date,
+    homeHalftimeScore:
+      normalized.homeHalftimeScore ?? fallback.homeHalftimeScore,
+    awayHalftimeScore:
+      normalized.awayHalftimeScore ?? fallback.awayHalftimeScore,
     venue:
       normalized.venue === 'Venue TBC' ? fallback.venue : normalized.venue,
     home: {

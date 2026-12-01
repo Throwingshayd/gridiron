@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import type { Game } from '../types'
 import {
   normalizeGame,
   normalizePlay,
   normalizePlayerLeaders,
   normalizeSchedule,
+  summaryGame,
 } from './espn'
 
 describe('normalizeGame', () => {
@@ -86,6 +88,38 @@ describe('normalizeGame', () => {
     expect(game.status).toBe('pre')
     expect(game.homeHalftimeScore).toBeUndefined()
     expect(game.awayHalftimeScore).toBeUndefined()
+  })
+
+  it('uses display values when ESPN sends null numeric line scores', () => {
+    const game = normalizeGame({
+      id: 'game-3',
+      status: { type: { state: 'post', shortDetail: 'Final' } },
+      competitions: [
+        {
+          competitors: [
+            {
+              homeAway: 'home',
+              team: { id: '1', abbreviation: 'LAR' },
+              linescores: [
+                { value: null, displayValue: '6' },
+                { value: null, displayValue: '7' },
+              ],
+            },
+            {
+              homeAway: 'away',
+              team: { id: '2', abbreviation: 'GB' },
+              linescores: [
+                { value: null, displayValue: '3' },
+                { value: null, displayValue: '10' },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+
+    expect(game.homeHalftimeScore).toBe(13)
+    expect(game.awayHalftimeScore).toBe(13)
   })
 })
 
@@ -288,5 +322,61 @@ describe('normalizePlayerLeaders', () => {
         ],
       },
     ])
+  })
+})
+
+describe('summaryGame', () => {
+  it('preserves known halftime totals when the summary omits line scores', () => {
+    const fallback = {
+      id: 'game-1',
+      date: '2026-11-30T01:00:00Z',
+      status: 'final',
+      statusText: 'Final',
+      venue: 'Test Stadium',
+      home: {
+        id: '14',
+        abbreviation: 'LAR',
+        displayName: 'Los Angeles Rams',
+        logo: '',
+      },
+      away: {
+        id: '9',
+        abbreviation: 'GB',
+        displayName: 'Green Bay Packers',
+        logo: '',
+      },
+      homeScore: 26,
+      awayScore: 13,
+      homeHalftimeScore: 13,
+      awayHalftimeScore: 13,
+    } satisfies Game
+
+    const result = summaryGame(
+      {
+        header: {
+          competitions: [
+            {
+              status: { type: { state: 'post', shortDetail: 'Final' } },
+              competitors: [
+                {
+                  homeAway: 'home',
+                  score: '26',
+                  team: { id: '14', abbreviation: 'LAR' },
+                },
+                {
+                  homeAway: 'away',
+                  score: '13',
+                  team: { id: '9', abbreviation: 'GB' },
+                },
+              ],
+            },
+          ],
+        },
+      },
+      fallback,
+    )
+
+    expect(result.homeHalftimeScore).toBe(13)
+    expect(result.awayHalftimeScore).toBe(13)
   })
 })

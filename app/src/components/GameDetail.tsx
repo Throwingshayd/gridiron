@@ -33,7 +33,10 @@ export function GameDetail({
 }: GameDetailProps) {
   const [tab, setTab] = useState<DetailTab>('story')
   const [pace, setPace] = useState<Pace>('key')
-  const [revealIndex, setRevealIndex] = useState(0)
+  const [scoreStage, setScoreStage] = useState(spoilerFree ? 0 : 2)
+  const [revealIndex, setRevealIndex] = useState(() =>
+    spoilerFree ? 0 : Math.max(0, game.plays.length - 1),
+  )
   const finalIndex = Math.max(0, game.plays.length - 1)
   const halftimeIndex = Math.max(
     0,
@@ -78,38 +81,34 @@ export function GameDetail({
   )
   const previousIndex = steps[Math.max(0, stepIndex - 1)]
   const nextIndex = steps[Math.min(steps.length - 1, stepIndex + 1)]
-  const scorePlay = spoilerFree ? currentPlay : game.plays[finalIndex]
+  const halftimePlay = game.plays[halftimeIndex]
+  const awayScore =
+    scoreStage === 0
+      ? '—'
+      : scoreStage === 1
+        ? (game.awayHalftimeScore ?? halftimePlay.awayScore)
+        : game.awayScore
+  const homeScore =
+    scoreStage === 0
+      ? '—'
+      : scoreStage === 1
+        ? (game.homeHalftimeScore ?? halftimePlay.homeScore)
+        : game.homeScore
   const currentHasMovement = hasPlayMovement(currentPlay)
   const fieldPlay = currentHasMovement
     ? currentPlay
     : (game.plays
         .slice(0, currentIndex)
         .findLast((candidate) => hasPlayMovement(candidate)) ?? currentPlay)
-  const atLatest = currentIndex === finalIndex
-  const nextStageIndex =
-    currentIndex < halftimeIndex
-      ? halftimeIndex
-      : atLatest
-        ? 0
-        : finalIndex
-  const progressLabel =
-    currentIndex === 0
-      ? 'Kickoff'
-      : currentIndex <= halftimeIndex
-        ? 'First half'
-        : atLatest
-          ? game.status === 'final'
-            ? 'Final'
-            : 'Latest'
-          : 'Second half'
-  const nextStageLabel =
-    currentIndex < halftimeIndex
-      ? 'Jump to halftime'
-      : atLatest
-        ? 'Start over'
+  const stageIndexes = [0, halftimeIndex, finalIndex]
+  const stageName =
+    scoreStage === 0
+      ? 'kickoff'
+      : scoreStage === 1
+        ? 'halftime'
         : game.status === 'final'
-          ? 'Reveal final'
-          : 'Go to latest'
+          ? 'final'
+          : 'latest play'
 
   const selectStage = (index: number) => {
     setRevealIndex(index)
@@ -121,9 +120,6 @@ export function GameDetail({
         <button className="back-button" type="button" onClick={onClose}>
           Scores
         </button>
-        <span className="mode-pill">
-          {pace === 'key' ? 'Story mode' : 'Every play'}
-        </span>
       </header>
 
       <section className="scoreboard">
@@ -134,7 +130,7 @@ export function GameDetail({
             size="large"
           />
           <strong>{game.away.abbreviation}</strong>
-          <b>{scorePlay.awayScore}</b>
+          <b>{awayScore}</b>
         </div>
         <div className="scoreboard__state">
           <span>
@@ -149,19 +145,58 @@ export function GameDetail({
             size="large"
           />
           <strong>{game.home.abbreviation}</strong>
-          <b>{scorePlay.homeScore}</b>
+          <b>{homeScore}</b>
         </div>
       </section>
 
-      <div className="reveal-control">
-        <span>
-          <small>Game progress</small>
-          <strong>{progressLabel}</strong>
-        </span>
-        <button type="button" onClick={() => selectStage(nextStageIndex)}>
-          {nextStageLabel}
-        </button>
-      </div>
+      <section className={`score-slider score-slider--${scoreStage}`}>
+        <header>
+          <strong>Score reveal</strong>
+          <span>
+            {scoreStage === 0
+              ? 'Scores hidden'
+              : scoreStage === 1
+                ? 'Halftime score'
+                : game.status === 'final'
+                  ? 'Full-time score'
+                  : 'Latest score'}
+          </span>
+        </header>
+        <div className="score-slider__input">
+          <input
+            type="range"
+            min="0"
+            max="2"
+            step="1"
+            value={scoreStage}
+            aria-label="Score reveal stage"
+            aria-valuetext={
+              scoreStage === 0
+                ? 'No information'
+                : scoreStage === 1
+                  ? 'Halftime'
+                  : game.status === 'final'
+                    ? 'Full-time'
+                    : 'Latest'
+            }
+            onChange={(event) => {
+              const stage = Number(event.target.value)
+              setScoreStage(stage)
+              selectStage(stageIndexes[stage])
+            }}
+          />
+          <div className="score-slider__ticks" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </div>
+        </div>
+        <div className="score-slider__labels" aria-hidden="true">
+          <span>No info</span>
+          <span>Halftime</span>
+          <span>{game.status === 'final' ? 'Full-time' : 'Latest'}</span>
+        </div>
+      </section>
 
       <div className="segmented-control game-tabs" aria-label="Game view">
         {DETAIL_TABS.map(({ value, label }) => (
@@ -177,37 +212,41 @@ export function GameDetail({
       </div>
 
       {tab === 'story' && (
-        <section className="story-options">
-          <button
-            className={`story-option${pace === 'key' ? ' selected' : ''}`}
-            type="button"
-            onClick={() => setPace('key')}
-          >
-            <span>
-              <strong>Five-minute story</strong>
-              <small>Key drives in order, with the result still hidden.</small>
-            </span>
-            <i>Recommended</i>
-          </button>
-          <button
-            className={`story-option${pace === 'every' ? ' selected' : ''}`}
-            type="button"
-            onClick={() => setPace('every')}
-          >
-            <span>
+        <section className="story-start">
+          <header>
+            <strong>Choose your pace</strong>
+          </header>
+          <div className="pace-selector">
+            <button
+              className={pace === 'key' ? 'selected' : ''}
+              type="button"
+              onClick={() => setPace('key')}
+            >
+              <strong>Key plays</strong>
+              <small>Quick catch-up</small>
+            </button>
+            <button
+              className={pace === 'every' ? 'selected' : ''}
+              type="button"
+              onClick={() => setPace('every')}
+            >
               <strong>Every play</strong>
-              <small>The complete game at your own pace.</small>
-            </span>
-          </button>
+              <small>Complete game</small>
+            </button>
+          </div>
+          <p>
+            {pace === 'key'
+              ? 'Scoring drives, big plays and kicks.'
+              : 'Move through the full play-by-play at your own pace.'}
+          </p>
           <button
             className="primary-button"
             type="button"
             onClick={() => {
-              selectStage(0)
               setTab('field')
             }}
           >
-            Begin from kickoff
+            Start from {stageName}
           </button>
         </section>
       )}
@@ -288,9 +327,10 @@ export function GameDetail({
         <GameStats
           game={game}
           locked={
-            spoilerFree && game.status === 'final' && currentIndex < finalIndex
+            game.status === 'final' && scoreStage < 2
           }
           onReveal={() => {
+            setScoreStage(2)
             setRevealIndex(finalIndex)
             setTab('stats')
           }}

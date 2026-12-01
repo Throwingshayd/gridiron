@@ -638,49 +638,123 @@ button {
   font-size: 0.82rem;
 }
 
-.reveal-control {
-  display: flex;
-  min-height: 58px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 9px 8px 14px;
-  border-radius: 18px;
+.score-slider {
+  --slider-progress: 0%;
+  padding: 13px 15px 11px;
+  border-radius: 20px;
   background: var(--surface-muted);
 }
 
-.reveal-control span,
-.reveal-control small,
-.reveal-control strong {
-  display: block;
+.score-slider--1 {
+  --slider-progress: 50%;
 }
 
-.reveal-control small {
-  margin-bottom: 2px;
+.score-slider--2 {
+  --slider-progress: 100%;
+}
+
+.score-slider header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.score-slider header strong {
+  font-size: 0.78rem;
+}
+
+.score-slider header span {
   color: var(--muted);
-  font-size: 0.62rem;
-  font-weight: 750;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.68rem;
+  font-weight: 700;
 }
 
-.reveal-control strong {
-  font-size: 0.84rem;
+.score-slider__input {
+  position: relative;
 }
 
-.reveal-control button {
+.score-slider input {
+  position: relative;
+  z-index: 1;
+  width: 100%;
   min-height: 44px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 13px;
-  background: var(--ink);
-  color: var(--page);
   cursor: pointer;
-  font-size: 0.76rem;
-  font-weight: 750;
+  appearance: none;
+  background: transparent;
+  -webkit-appearance: none;
 }
 
-.story-options,
+.score-slider__ticks {
+  position: absolute;
+  z-index: 2;
+  top: 19px;
+  right: 10px;
+  left: 10px;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.score-slider__ticks i {
+  width: 6px;
+  height: 6px;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.score-slider input::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--accent) 0 var(--slider-progress),
+    var(--surface-strong) var(--slider-progress) 100%
+  );
+}
+
+.score-slider input::-webkit-slider-thumb {
+  width: 26px;
+  height: 26px;
+  margin-top: -9px;
+  border: 4px solid var(--accent);
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  -webkit-appearance: none;
+}
+
+.score-slider input::-moz-range-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-strong);
+}
+
+.score-slider input::-moz-range-progress {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.score-slider input::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border: 4px solid var(--accent);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.score-slider__labels {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -5px;
+  color: var(--muted);
+  font-size: 0.63rem;
+  font-weight: 700;
+}
+
+.story-start,
 .field-view,
 .play-list,
 .stats-view {
@@ -690,46 +764,65 @@ button {
   gap: 11px;
 }
 
-.story-option {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 14px;
-  width: 100%;
+.story-start {
   padding: 18px;
-  border: 2px solid transparent;
   border-radius: 23px;
   background: var(--surface);
+}
+
+.story-start > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pace-selector {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pace-selector button {
+  min-height: 66px;
+  padding: 10px;
+  border: 2px solid transparent;
+  border-radius: 16px;
+  background: var(--surface-muted);
   color: var(--ink);
   cursor: pointer;
   text-align: left;
 }
 
-.story-option.selected {
+.pace-selector button.selected {
   border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
-.story-option span,
-.story-option strong,
-.story-option small {
+.pace-selector strong,
+.pace-selector small {
   display: block;
 }
 
-.story-option small {
-  max-width: 35ch;
-  margin-top: 5px;
+.pace-selector strong {
+  font-size: 0.8rem;
+}
+
+.pace-selector small {
+  margin-top: 3px;
   color: var(--muted);
+  font-size: 0.66rem;
+}
+
+.story-start > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
   line-height: 1.4;
 }
 
-.story-option i {
-  padding: 5px 8px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 0.64rem;
-  font-style: normal;
-  font-weight: 800;
+.story-start > .primary-button {
+  width: 100%;
 }
 
 .primary-button,
@@ -1282,6 +1375,10 @@ button:disabled {
 
   .install-button {
     background: var(--ink);
+    color: var(--page);
+  }
+
+  .primary-button {
     color: var(--page);
   }
 }
