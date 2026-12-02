@@ -5,6 +5,7 @@ import {
   normalizePlay,
   normalizePlayerLeaders,
   normalizeSchedule,
+  normalizeStandings,
   summaryGame,
 } from './espn'
 
@@ -264,6 +265,70 @@ describe('normalizeSchedule', () => {
       weeks: [
         { number: 12, label: 'Week 12', detail: 'Nov 25-Dec 1' },
         { number: 13, label: 'Week 13', detail: 'Dec 2-8' },
+      ],
+    })
+  })
+})
+
+describe('normalizeStandings', () => {
+  it('maps conference seeds, division ranks, records, and form', () => {
+    const standings = normalizeStandings({
+      season: { year: 2026 },
+      children: [
+        {
+          abbreviation: 'AFC',
+          children: [
+            {
+              name: 'AFC East',
+              standings: {
+                entries: [
+                  {
+                    team: {
+                      id: '2',
+                      abbreviation: 'BUF',
+                      displayName: 'Buffalo Bills',
+                      logos: [{ href: 'https://example.com/buf.png' }],
+                    },
+                    stats: [
+                      { name: 'playoffSeed', value: 1 },
+                      { name: 'wins', value: 10 },
+                      { name: 'losses', value: 1 },
+                      { name: 'ties', value: 0 },
+                      { name: 'streak', displayValue: 'W7' },
+                      {
+                        name: 'pointDifferential',
+                        displayValue: '+108',
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    })
+
+    expect(standings).toEqual({
+      seasonYear: 2026,
+      teams: [
+        {
+          team: {
+            id: '2',
+            abbreviation: 'BUF',
+            displayName: 'Buffalo Bills',
+            logo: 'https://example.com/buf.png',
+          },
+          conference: 'AFC',
+          division: 'AFC East',
+          conferenceRank: 1,
+          divisionRank: 1,
+          wins: 10,
+          losses: 1,
+          ties: 0,
+          streak: 'W7',
+          pointDifferential: '+108',
+        },
       ],
     })
   })

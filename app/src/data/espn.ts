@@ -6,12 +6,18 @@ import type {
   Play,
   PlayKind,
   PlayerLeader,
+  Standings,
+  StandingTeam,
   Team,
 } from '../types'
 
 const API_ROOTS = [
   'https://site.web.api.espn.com/apis/site/v2/sports/football/nfl',
   'https://site.api.espn.com/apis/site/v2/sports/football/nfl',
+]
+const STANDINGS_ROOTS = [
+  'https://site.web.api.espn.com/apis/v2/sports/football/nfl/standings',
+  'https://site.api.espn.com/apis/v2/sports/football/nfl/standings',
 ]
 
 interface UnknownRecord {
@@ -153,6 +159,65 @@ export function normalizeSchedule(value: unknown): GameSchedule {
     seasonType,
     currentWeek: number(record(payload.week).number, weeks[0]?.number ?? 1),
     weeks,
+  }
+}
+
+function standingStat(value: unknown, name: string) {
+  const statistic = list(record(value).stats).find(
+    (item) => text(record(item).name) === name,
+  )
+  return record(statistic)
+}
+
+export function normalizeStandings(value: unknown): Standings {
+  const payload = record(value)
+  const teams: StandingTeam[] = []
+
+  for (const conferenceValue of list(payload.children)) {
+    const conference = record(conferenceValue)
+    const conferenceName = text(conference.abbreviation)
+    if (conferenceName !== 'AFC' && conferenceName !== 'NFC') continue
+
+    for (const divisionValue of list(conference.children)) {
+      const division = record(divisionValue)
+      const divisionName = text(division.name)
+      const entries = list(record(division.standings).entries)
+
+      entries.forEach((entryValue, index) => {
+        const entry = record(entryValue)
+        const team = record(entry.team)
+        const logo = record(list(team.logos)[0])
+
+        teams.push({
+          team: {
+            id: text(team.id),
+            abbreviation: text(team.abbreviation, 'NFL'),
+            displayName: text(team.displayName, 'NFL Team'),
+            logo: text(logo.href),
+          },
+          conference: conferenceName,
+          division: divisionName,
+          conferenceRank: number(
+            standingStat(entry, 'playoffSeed').value,
+            16,
+          ),
+          divisionRank: index + 1,
+          wins: number(standingStat(entry, 'wins').value),
+          losses: number(standingStat(entry, 'losses').value),
+          ties: number(standingStat(entry, 'ties').value),
+          streak: text(standingStat(entry, 'streak').displayValue, '—'),
+          pointDifferential: text(
+            standingStat(entry, 'pointDifferential').displayValue,
+            '—',
+          ),
+        })
+      })
+    }
+  }
+
+  return {
+    seasonYear: number(record(payload.season).year),
+    teams,
   }
 }
 
@@ -402,6 +467,35 @@ export async function fetchSchedule({
   }
   const payload = await fetchPayload(`scoreboard?${query}`, signal)
   return normalizeSchedule(payload)
+}
+
+export async function fetchStandings(
+  signal?: AbortSignal,
+): Promise<Standings> {
+  const query = new URLSearchParams({
+    region: 'us',
+    lang: 'en',
+    contentorigin: 'espn',
+    type: '0',
+    level: '3',
+  })
+  let finalError: Error | undefined
+
+  for (const root of STANDINGS_ROOTS) {
+    try {
+      const response = await fetch(`${root}?${query}`, { signal })
+      if (!response.ok) {
+        throw new Error(`Standings feed request failed with ${response.status}`)
+      }
+      return normalizeStandings(await response.json())
+    } catch (error) {
+      if (signal?.aborted) throw error
+      finalError =
+        error instanceof Error ? error : new Error('Standings unavailable')
+    }
+  }
+
+  throw finalError ?? new Error('Standings unavailable')
 }
 
 export async function fetchGame(

@@ -65,3 +65,21 @@ export interface GameWithPlays extends Game {
   plays: Play[]
   leaders?: PlayerLeader[]
 }
+
+export interface StandingTeam {
+  team: Team
+  conference: 'AFC' | 'NFC'
+  division: string
+  conferenceRank: number
+  divisionRank: number
+  wins: number
+  losses: number
+  ties: number
+  streak: string
+  pointDifferential: string
+}
+
+export interface Standings {
+  seasonYear: number
+  teams: StandingTeam[]
+}

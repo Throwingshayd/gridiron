@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { GameCard } from './components/GameCard'
 import { GameDetail } from './components/GameDetail'
-import { fetchGame, fetchSchedule } from './data/espn'
+import { StandingsView } from './components/StandingsView'
+import { fetchGame, fetchSchedule, fetchStandings } from './data/espn'
 import type { SeasonWeek } from './data/espn'
 import { fallbackGame, fallbackGames } from './data/fallback'
 import { sortGamesNewestFirst } from './data/games'
-import type { Game, GameWithPlays } from './types'
+import type { Game, GameWithPlays, Standings } from './types'
 import './App.css'
 
 type Filter = 'all' | 'live' | 'final'
-type HomeTab = 'scores' | 'catchup'
+type HomeTab = 'scores' | 'catchup' | 'standings'
 
 interface NavigatorWithStandalone extends Navigator {
   standalone?: boolean
 }
 
 const GAMES_CACHE_KEY = 'gridiron-games'
+const STANDINGS_CACHE_KEY = 'gridiron-standings'
 
 function weekCacheKey(year: number, seasonType: number, week: number) {
   return `${GAMES_CACHE_KEY}-${year}-${seasonType}-${week}`
@@ -52,6 +54,17 @@ function cachedGame(game: Game): GameWithPlays | undefined {
   }
 }
 
+function cachedStandings(): Standings | null {
+  try {
+    const stored = JSON.parse(
+      localStorage.getItem(STANDINGS_CACHE_KEY) ?? 'null',
+    )
+    return Array.isArray(stored?.teams) ? stored : null
+  } catch {
+    return null
+  }
+}
+
 function isStandalone() {
   return (
     window.matchMedia('(display-mode: standalone)').matches ||
@@ -67,6 +80,11 @@ function App() {
   const [query, setQuery] = useState('')
   const [loadingGame, setLoadingGame] = useState(false)
   const [loadingWeek, setLoadingWeek] = useState(false)
+  const [standings, setStandings] = useState<Standings | null>(
+    cachedStandings,
+  )
+  const [loadingStandings, setLoadingStandings] = useState(false)
+  const [standingsError, setStandingsError] = useState(false)
   const [installHelp, setInstallHelp] = useState(false)
   const [source, setSource] = useState<'live' | 'fallback'>('fallback')
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
@@ -176,6 +194,25 @@ function App() {
   useEffect(() => {
     localStorage.setItem('gridiron-spoiler-free', String(spoilerFree))
   }, [spoilerFree])
+
+  useEffect(() => {
+    if (homeTab !== 'standings') return
+
+    const controller = new AbortController()
+    void fetchStandings(controller.signal)
+      .then((result) => {
+        setStandings(result)
+        localStorage.setItem(STANDINGS_CACHE_KEY, JSON.stringify(result))
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setStandingsError(true)
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingStandings(false)
+      })
+
+    return () => controller.abort()
+  }, [homeTab])
 
   useEffect(() => {
     if (!selectedGame || selectedGame.status !== 'live') return
@@ -305,6 +342,7 @@ function App() {
             [
               ['scores', 'Scores'],
               ['catchup', 'Catch-up'],
+              ['standings', 'Standings'],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -315,6 +353,10 @@ function App() {
                 setHomeTab(value)
                 setFilter('all')
                 setQuery('')
+                if (value === 'standings') {
+                  setLoadingStandings(true)
+                  setStandingsError(false)
+                }
               }}
             >
               {label}
@@ -328,20 +370,42 @@ function App() {
             <h2>
               {homeTab === 'catchup'
                 ? 'Catch up'
-                : 'Scores'}
+                : homeTab === 'standings'
+                  ? 'Playoff race'
+                  : 'Scores'}
             </h2>
             <p>
               {homeTab === 'catchup'
                 ? 'Finished games, with the result hidden.'
-                : 'Choose a game to begin.'}
+                : homeTab === 'standings'
+                  ? 'Conference seeds, division ranks, and the postseason line.'
+                  : 'Choose a game to begin.'}
             </p>
           </div>
-          <i className={`source-badge source-badge--${source}`}>
-            {source === 'live' ? 'Live data' : 'Offline'}
+          <i
+            className={`source-badge source-badge--${
+              homeTab === 'standings'
+                ? standingsError
+                  ? 'fallback'
+                  : 'live'
+                : source
+            }`}
+          >
+            {homeTab === 'standings'
+              ? loadingStandings && !standings
+                ? 'Updating'
+                : standingsError
+                  ? standings
+                    ? 'Cached'
+                    : 'Offline'
+                  : 'Current'
+              : source === 'live'
+                ? 'Live data'
+                : 'Offline'}
           </i>
         </section>
 
-        {weeks.length > 0 && (
+        {homeTab !== 'standings' && weeks.length > 0 && (
           <section className="week-browser" aria-label="Season week">
             <div className="week-browser__summary">
               <span>{seasonYear} regular season</span>
@@ -403,38 +467,56 @@ function App() {
           </div>
         )}
 
-        <label className="search-field">
-          <span>Search</span>
-          <input
-            type="search"
-            value={query}
-            placeholder="Find a team"
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
+        {homeTab !== 'standings' && (
+          <label className="search-field">
+            <span>Search</span>
+            <input
+              type="search"
+              value={query}
+              placeholder="Find a team"
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
+        )}
 
-        {loadingGame && <div className="notice">Loading game…</div>}
-        {loadingWeek && (
+        {homeTab !== 'standings' && loadingGame && (
+          <div className="notice">Loading game…</div>
+        )}
+        {homeTab !== 'standings' && loadingWeek && (
           <div className="notice">
             Loading Week {selectedWeek ?? 'schedule'}…
           </div>
         )}
 
-        <section className="game-list">
-          {!loadingWeek && visibleGames.map((game) => (
-            <GameCard
-              key={game.id}
-              game={game}
-              spoilerFree={spoilerFree}
-              onOpen={openGame}
-            />
-          ))}
-          {!loadingWeek && visibleGames.length === 0 && (
-            <div className="notice">No games match this view.</div>
-          )}
-        </section>
+        {homeTab === 'standings' ? (
+          <>
+            {loadingStandings && !standings && (
+              <div className="notice">Loading the playoff picture…</div>
+            )}
+            {standingsError && !standings && (
+              <div className="notice">
+                Standings are unavailable. Try again when you’re online.
+              </div>
+            )}
+            {standings && <StandingsView standings={standings} />}
+          </>
+        ) : (
+          <section className="game-list">
+            {!loadingWeek && visibleGames.map((game) => (
+              <GameCard
+                key={game.id}
+                game={game}
+                spoilerFree={spoilerFree}
+                onOpen={openGame}
+              />
+            ))}
+            {!loadingWeek && visibleGames.length === 0 && (
+              <div className="notice">No games match this view.</div>
+            )}
+          </section>
+        )}
 
-        {!loadingWeek && (
+        {homeTab !== 'standings' && !loadingWeek && (
           <footer className="data-note">
             {lastUpdated
               ? `Updated ${new Intl.DateTimeFormat('en-AU', {
