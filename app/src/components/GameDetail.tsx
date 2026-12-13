@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GameWithPlays } from '../types'
 import { hasPlayMovement } from './field'
 import { FootballField } from './FootballField'
+import { GameAudio } from './GameAudio'
 import { GameStats } from './GameStats'
 import { TeamLogo } from './TeamLogo'
 
@@ -33,6 +34,8 @@ export function GameDetail({
 }: GameDetailProps) {
   const [tab, setTab] = useState<DetailTab>('story')
   const [pace, setPace] = useState<Pace>('key')
+  const [showAudio, setShowAudio] = useState(false)
+  const audioButton = useRef<HTMLButtonElement>(null)
   const [scoreStage, setScoreStage] = useState(spoilerFree ? 0 : 2)
   const [revealIndex, setRevealIndex] = useState(() =>
     spoilerFree ? 0 : Math.max(0, game.plays.length - 1),
@@ -44,6 +47,18 @@ export function GameDetail({
   )
   const currentIndex = Math.min(revealIndex, finalIndex)
   const currentPlay = game.plays[currentIndex]
+
+  useEffect(() => {
+    if (!showAudio) return
+
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setShowAudio(false)
+      requestAnimationFrame(() => audioButton.current?.focus())
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [showAudio])
 
   const steps = useMemo(() => {
     if (pace === 'every') {
@@ -65,9 +80,23 @@ export function GameDetail({
   if (!currentPlay) {
     return (
       <main className="detail">
-        <button className="back-button" type="button" onClick={onClose}>
-          Scores
-        </button>
+        <header className="detail__topbar">
+          <button className="back-button" type="button" onClick={onClose}>
+            Scores
+          </button>
+          <button
+            className="audio-button"
+            ref={audioButton}
+            type="button"
+            aria-expanded={showAudio}
+            aria-controls="game-audio-panel"
+            onClick={() => setShowAudio((visible) => !visible)}
+          >
+            <span aria-hidden="true">◉</span>
+            Listen
+          </button>
+        </header>
+        {showAudio && <GameAudio game={game} />}
         <section className="notice">
           Play-by-play is not available for this game yet.
         </section>
@@ -120,7 +149,20 @@ export function GameDetail({
         <button className="back-button" type="button" onClick={onClose}>
           Scores
         </button>
+        <button
+          className="audio-button"
+          ref={audioButton}
+          type="button"
+          aria-expanded={showAudio}
+          aria-controls="game-audio-panel"
+          onClick={() => setShowAudio((visible) => !visible)}
+        >
+          <span aria-hidden="true">◉</span>
+          Listen
+        </button>
       </header>
+
+      {showAudio && <GameAudio game={game} />}
 
       <section className="scoreboard">
         <div className="scoreboard__team">
