@@ -784,7 +784,7 @@ button {
   padding: 0 2px 3px;
 }
 
-.game-audio header span {
+.game-audio > header > div:first-child > span {
   color: #b6c0b5;
   font-size: 0.62rem;
   font-weight: 800;
@@ -809,6 +809,7 @@ button {
   padding: 4px;
   border-radius: 50%;
   background: white;
+  color: #171a17;
 }
 
 .game-audio__teams .team-logo + .team-logo {
